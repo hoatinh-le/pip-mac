@@ -17,9 +17,11 @@ struct AssemblyAIStreamingTranscriptionProviderError: LocalizedError {
 }
 
 final class AssemblyAIStreamingTranscriptionProvider: BuddyTranscriptionProvider {
-    /// URL for the Cloudflare Worker endpoint that returns a short-lived
-    /// AssemblyAI streaming token. The real API key never leaves the server.
-    private static let tokenProxyURL = "https://your-worker-name.your-subdomain.workers.dev/transcribe-token"
+    // TODO(M1.6/M2): the upstream Cloudflare Worker that handed out short-lived
+    // AssemblyAI tokens was removed in M0.8. M1.6 switches the default to Apple
+    // Speech; a BYOK AssemblyAI option can come back later. `.invalid` never
+    // resolves, so this provider fails fast until then.
+    private static let tokenProxyURL = "https://provider-not-configured.invalid/transcribe-token"
 
     let displayName = "AssemblyAI"
     let requiresSpeechRecognitionPermission = false
