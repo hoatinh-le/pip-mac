@@ -1,0 +1,19 @@
+// Shared build settings for every target (attached at project level).
+//
+// Default: ad-hoc signing ("Sign to Run Locally"), no Apple team, no
+// provisioning. That is what CI and anyone building from source get.
+//
+// Personal settings never go in the project file. Put them in the
+// git-ignored Config/Local.xcconfig, for example:
+//
+//     CODE_SIGN_IDENTITY = Pip Local Signing
+//
+// scripts/setup-local-signing.sh creates that certificate and file. With a
+// stable certificate, macOS keeps Pip's permissions across rebuilds.
+
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+PROVISIONING_PROFILE_SPECIFIER =
+
+#include? "Local.xcconfig"
