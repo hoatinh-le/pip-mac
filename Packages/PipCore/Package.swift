@@ -11,6 +11,10 @@ let package = Package(
     ],
     targets: [
         .target(name: "PipCore"),
-        .testTarget(name: "PipCoreTests", dependencies: ["PipCore"]),
+        .testTarget(
+            name: "PipCoreTests",
+            dependencies: ["PipCore"],
+            resources: [.copy("Fixtures")]
+        ),
     ]
 )

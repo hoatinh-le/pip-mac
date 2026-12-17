@@ -1,0 +1,213 @@
+//
+//  SettingsView.swift
+//  Pip
+//
+
+import PipCore
+import SwiftUI
+
+struct SettingsView: View {
+    @ObservedObject var navigation: SettingsNavigation
+    @ObservedObject var providerSettings: ProviderSettings
+
+    var body: some View {
+        NavigationSplitView {
+            List(SettingsPane.allCases, selection: $navigation.selectedPane) { pane in
+                Label(pane.title, systemImage: pane.systemImageName)
+                    .tag(pane)
+            }
+            .navigationSplitViewColumnWidth(190)
+        } detail: {
+            switch navigation.selectedPane ?? .providers {
+            case .providers:
+                ProvidersView(
+                    providerSettings: providerSettings,
+                    isPasteKeySheetPresented: $navigation.isPasteKeySheetPresented
+                )
+            case .about:
+                AboutView()
+            }
+        }
+        .frame(minWidth: 660, minHeight: 420)
+    }
+}
+
+// MARK: - Providers & Keys
+
+struct ProvidersView: View {
+    @ObservedObject var providerSettings: ProviderSettings
+    @Binding var isPasteKeySheetPresented: Bool
+
+    var body: some View {
+        Form {
+            Section("Cloud") {
+                AnthropicKeyRow(
+                    providerSettings: providerSettings,
+                    isPasteKeySheetPresented: $isPasteKeySheetPresented
+                )
+
+                if providerSettings.anthropicKeyState != .missing {
+                    Picker("Model", selection: $providerSettings.selectedModelID) {
+                        if providerSettings.availableModels.isEmpty {
+                            Text(providerSettings.selectedModelID).tag(providerSettings.selectedModelID)
+                        }
+                        ForEach(providerSettings.availableModels) { model in
+                            Text(model.displayName).tag(model.id)
+                        }
+                    }
+                    .disabled(providerSettings.availableModels.isEmpty)
+
+                    if providerSettings.availableModels.isEmpty {
+                        Text("Press Test to load the models your key can use.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            Section("On this Mac") {
+                HStack(spacing: 10) {
+                    Circle().fill(Color.gray.opacity(0.5)).frame(width: 10, height: 10)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Local (Ollama / LM Studio)").font(.headline)
+                        Text("Coming in the next version").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .opacity(0.6)
+            }
+
+            Section {
+                Text("Keys are stored in your Mac's Keychain and only sent to the provider they belong to. Pip has no server of its own and sends no telemetry.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .sheet(isPresented: $isPasteKeySheetPresented) {
+            PasteKeySheet(providerSettings: providerSettings)
+        }
+        .task {
+            if providerSettings.anthropicKeyState == .untested {
+                await providerSettings.testAnthropicKey()
+            }
+        }
+    }
+}
+
+struct AnthropicKeyRow: View {
+    @ObservedObject var providerSettings: ProviderSettings
+    @Binding var isPasteKeySheetPresented: Bool
+
+    private var keyState: KeyState { providerSettings.anthropicKeyState }
+
+    private var statusDotColor: Color {
+        switch keyState {
+        case .missing, .untested: return .gray
+        case .testing: return .yellow
+        case .works: return .green
+        case .rejected: return .red
+        case .couldNotTest: return .orange
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle().fill(statusDotColor).frame(width: 10, height: 10)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Anthropic").font(.headline)
+                Text(keyState.statusText).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if let maskedKey = providerSettings.maskedAnthropicKey {
+                Text(maskedKey)
+                    .font(.system(.body, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+            Button("Paste key") { isPasteKeySheetPresented = true }
+            Button("Test") { Task { await providerSettings.testAnthropicKey() } }
+                .disabled(keyState == .missing || keyState == .testing)
+            Button("Remove", role: .destructive) { providerSettings.removeAnthropicKey() }
+                .disabled(keyState == .missing)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+struct PasteKeySheet: View {
+    @ObservedObject var providerSettings: ProviderSettings
+    @Environment(\.dismiss) private var dismiss
+    @State private var keyInput = ""
+    @State private var saveFailed = false
+
+    private var keyLooksValid: Bool { KeyMask.looksLikeAnthropicKey(keyInput) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Add your Anthropic key").font(.title3.bold())
+            Text("Paste your Anthropic API key. It's stored in your Mac's Keychain and only sent to api.anthropic.com.")
+                .fixedSize(horizontal: false, vertical: true)
+            Link("Get a key ↗", destination: URL(string: "https://console.anthropic.com/settings/keys")!)
+
+            HStack {
+                SecureField("sk-ant-…", text: $keyInput)
+                    .textFieldStyle(.roundedBorder)
+                Button("Paste") {
+                    keyInput = NSPasteboard.general.string(forType: .string) ?? ""
+                }
+            }
+
+            if !keyInput.isEmpty && !keyLooksValid {
+                Text("That doesn't look like an Anthropic key. They start with sk-ant-.")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+            if saveFailed {
+                Text("Couldn't save the key to the Keychain.")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+
+            HStack {
+                Spacer()
+                Button("Cancel") {
+                    keyInput = ""
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+                Button("Save") {
+                    do {
+                        try providerSettings.saveAnthropicKey(keyInput)
+                        keyInput = ""
+                        dismiss()
+                    } catch {
+                        saveFailed = true
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!keyLooksValid)
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+    }
+}
+
+// MARK: - About
+
+struct AboutView: View {
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Version", value: AppVersion.displayString)
+                Link("github.com/hoatinh-le/pip-mac ↗", destination: URL(string: "https://github.com/hoatinh-le/pip-mac")!)
+            }
+            Section("Credits") {
+                Text("Based on farzaa/clicky (MIT) by Farza Majeed. Not affiliated with HeyClicky / Humansongs Inc.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}

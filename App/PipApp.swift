@@ -21,6 +21,15 @@ struct PipApp: App {
         Settings {
             EmptyView()
         }
+        .commands {
+            // ⌘, opens Pip's own Settings window instead of this empty scene.
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") {
+                    SettingsWindowController.shared.show()
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
+        }
     }
 }
 
@@ -45,6 +54,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         menuBarPanelManager = MenuBarPanelManager(companionManager: companionManager)
+        SettingsWindowController.shared.companionManager = companionManager
         companionManager.start()
         // Auto-open the panel if the user still needs to do something:
         // either they haven't onboarded yet, or permissions were revoked.
