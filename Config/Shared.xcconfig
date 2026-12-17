@@ -16,4 +16,11 @@ CODE_SIGN_IDENTITY = -
 DEVELOPMENT_TEAM =
 PROVISIONING_PROFILE_SPECIFIER =
 
+// Hardened Runtime is OFF while Pip is self-signed (Phase A). With it on,
+// macOS library validation only loads code signed by the same Apple Team ID.
+// A self-signed certificate has no Team ID, so dyld refuses Pip.debug.dylib
+// and Sparkle.framework ("different Team IDs") and Pip aborts at launch.
+// Turn it back on with Developer ID signing and notarisation (M5.10).
+ENABLE_HARDENED_RUNTIME = NO
+
 #include? "Local.xcconfig"
