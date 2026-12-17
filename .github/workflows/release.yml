@@ -1,0 +1,109 @@
+name: release
+
+# Push a tag like v0.0.1 to build Pip and publish a GitHub pre-release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write       # create the release
+  id-token: write       # build provenance attestation
+  attestations: write
+
+jobs:
+  release:
+    name: release
+    # Intel image: GitHub had no arm64 macOS capacity for this account (Dec 2026,
+    # jobs never started). Switch to macos-26 when that works again.
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: No-telemetry check
+        run: scripts/check-no-telemetry.sh
+
+      - name: Select Xcode 26
+        run: scripts/ci-select-xcode.sh
+
+      # Sign with the project's self-signed "Pip CI Signing" certificate when the
+      # repo has it (secrets SELF_SIGNED_P12 + SELF_SIGNED_P12_PASSWORD), so every
+      # release keeps the same code identity. Forks without it fall back to ad-hoc.
+      - name: Import signing certificate
+        env:
+          SELF_SIGNED_P12: ${{ secrets.SELF_SIGNED_P12 }}
+          SELF_SIGNED_P12_PASSWORD: ${{ secrets.SELF_SIGNED_P12_PASSWORD }}
+        run: |
+          if [ -z "$SELF_SIGNED_P12" ]; then
+            echo "No SELF_SIGNED_P12 secret: signing ad-hoc."
+            echo "SIGN_IDENTITY=-" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/pip-signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 24)
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          echo "$SELF_SIGNED_P12" | base64 --decode > "$RUNNER_TEMP/ci.p12"
+          security import "$RUNNER_TEMP/ci.p12" -k "$KEYCHAIN" -P "$SELF_SIGNED_P12_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/ci.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          security find-certificate -c "Pip CI Signing" -p "$KEYCHAIN" > "$RUNNER_TEMP/ci.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/ci.pem"
+          security find-identity -v -p codesigning "$KEYCHAIN"
+          echo "SIGN_IDENTITY=Pip CI Signing" >> "$GITHUB_ENV"
+
+      - name: Archive (Release, universal arm64 + x86_64)
+        run: |
+          set -o pipefail
+          command -v xcbeautify >/dev/null || brew install xcbeautify
+          VERSION="${GITHUB_REF_NAME#v}"
+          xcodebuild -project Pip.xcodeproj -scheme Pip -configuration Release \
+            -destination 'generic/platform=macOS' -archivePath build/Pip.xcarchive \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_IDENTITY="$SIGN_IDENTITY" OTHER_CODE_SIGN_FLAGS="--timestamp=none" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            archive | xcbeautify --renderer github-actions
+          mkdir -p dist
+          cp -R build/Pip.xcarchive/Products/Applications/Pip.app dist/Pip.app
+          codesign --verify --deep --strict --verbose=2 dist/Pip.app
+          codesign -dvv dist/Pip.app 2>&1 | grep -E 'Authority|Identifier|TeamIdentifier|Signature'
+          lipo -archs dist/Pip.app/Contents/MacOS/Pip
+
+      - name: Zip and checksum
+        run: |
+          ZIP="Pip-${GITHUB_REF_NAME}-macos-unsigned.zip"
+          cd dist
+          ditto -c -k --keepParent Pip.app "$ZIP"
+          shasum -a 256 "$ZIP" > "$ZIP.sha256"
+          cat "$ZIP.sha256"
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+
+      - name: Attest build provenance
+        id: attest
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/${{ env.ZIP }}
+
+      - name: Create GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE_PATH" "dist/$ZIP.intoto.jsonl"
+          cat > dist/notes.md <<EOF
+          > ⚠️ **Early, unsigned build.** Pip is not signed by Apple yet, so macOS blocks it the first time.
+          > **macOS 15 or newer:** unzip, drag **Pip** to Applications, double-click it (it is blocked), then open **System Settings › Privacy & Security**, scroll to *Security*, click **Open Anyway** and enter your password.
+          > **macOS 14:** Control-click Pip › **Open** › **Open**.
+          > If macOS says the app "is damaged": \`xattr -dr com.apple.quarantine /Applications/Pip.app\`
+          > More help: [docs/faq.md](https://github.com/${{ github.repository }}/blob/main/docs/faq.md)
+
+          **Verify the download:** \`shasum -a 256 -c $ZIP.sha256\` and \`gh attestation verify $ZIP --repo ${{ github.repository }}\`
+
+          Signed with: \`$SIGN_IDENTITY\` (\`-\` means ad-hoc).
+          EOF
+          sed -i '' 's/^          //' dist/notes.md
+          gh release create "$GITHUB_REF_NAME" --prerelease --title "Pip $GITHUB_REF_NAME" \
+            --notes-file dist/notes.md --generate-notes \
+            "dist/$ZIP" "dist/$ZIP.sha256" "dist/$ZIP.intoto.jsonl"
