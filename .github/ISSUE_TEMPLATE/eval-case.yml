@@ -1,0 +1,22 @@
+name: Pointing eval case
+description: Pip pointed at the wrong place? Add a test case for the pointing evaluation
+labels: ["pointing"]
+body:
+  - type: markdown
+    attributes:
+      value: "Screenshots can show private things. Crop or blur anything personal before attaching."
+  - type: input
+    id: app
+    attributes: { label: App and screen, placeholder: "e.g. Xcode, Settings > Signing" }
+    validations: { required: true }
+  - type: textarea
+    id: question
+    attributes: { label: What did you ask? }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: Where should Pip have pointed? Attach a screenshot. }
+    validations: { required: true }
+  - type: textarea
+    id: actual
+    attributes: { label: Where did it point instead? }

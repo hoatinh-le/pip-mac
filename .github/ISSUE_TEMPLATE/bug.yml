@@ -1,0 +1,38 @@
+name: Bug report
+description: Something in Pip doesn't work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Thanks for reporting! Please never paste API keys or other secrets here."
+  - type: input
+    id: macos
+    attributes: { label: macOS version, placeholder: "e.g. macOS 26.1" }
+    validations: { required: true }
+  - type: input
+    id: mac
+    attributes: { label: Mac model, placeholder: "e.g. MacBook Pro M3 Pro, 18 GB" }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Pip version, placeholder: "e.g. 0.0.1 (from Releases) or commit hash (built from source)" }
+    validations: { required: true }
+  - type: input
+    id: preset
+    attributes: { label: Preset / providers, placeholder: "e.g. Anthropic (Claude Sonnet), fully local, ..." }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Hold ⌃⌥\n2. Ask ...\n3. ..."
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: What did you expect, and what happened instead? }
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes:
+      label: Debug log
+      description: Paste the debug log if you have one (check it contains no keys).
+      render: text
