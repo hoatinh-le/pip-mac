@@ -218,8 +218,8 @@ struct BlueCursorView: View {
                     .padding(.vertical, 4)
                     .background(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(DS.Colors.overlayCursorBlue)
-                            .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.5), radius: 6, x: 0, y: 0)
+                            .fill((companionManager.isCursorBubbleError ? DS.Colors.errorBubbleRed : DS.Colors.overlayCursorBlue))
+                            .shadow(color: (companionManager.isCursorBubbleError ? DS.Colors.errorBubbleRed : DS.Colors.overlayCursorBlue).opacity(0.5), radius: 6, x: 0, y: 0)
                     )
                     .fixedSize()
                     .overlay(
