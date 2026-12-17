@@ -31,6 +31,14 @@ gh attestation verify Pip-vX.Y.Z-macos-unsigned.zip --repo hoatinh-le/pip-mac
 
 Pip needs **Microphone** (to hear you), **Accessibility** (for the global Control+Option shortcut) and **Screen Recording** (to see your screen when you ask). Grant them in **System Settings › Privacy & Security**.
 
+**Stale entries after a rebuild or update.** If Pip asks for Accessibility (or Screen Recording) again although it already looks switched on, or ⌃⌥ does nothing:
+
+1. Quit Pip (menu-bar triangle › **⏻ Quit Pip**).
+2. Open **System Settings › Privacy & Security › Accessibility**. There may be one or more **Pip** entries. Select each one and click **–** (minus) to remove it. Do the same under **Screen Recording** if needed.
+3. Start Pip again and grant the permission when it asks (or switch it on in the list).
+
+This happens because macOS remembers permissions by the app's code signature; an older build with a different signature leaves an entry that looks on but no longer matches.
+
 **Permissions look on but don't work** (shortcut does nothing, screenshots fail): macOS remembers permissions by the app's code signature, and a new build can look like a different app. Fix: in **System Settings › Privacy & Security › Screen Recording** (and **Accessibility**) select Pip, remove it with **−**, then add/grant it again. Terminal alternative:
 
 ```bash

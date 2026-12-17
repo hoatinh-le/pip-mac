@@ -603,6 +603,10 @@ struct CompanionPanelView: View {
             .pointerCursor()
 
             Spacer()
+
+            Text("v\(AppVersion.displayString)")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(DS.Colors.textTertiary)
         }
     }
 
