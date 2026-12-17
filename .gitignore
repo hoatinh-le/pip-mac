@@ -9,3 +9,5 @@ DerivedData/
 releases/
 .claude/
 coding-plans/
+.build/
+.swiftpm/

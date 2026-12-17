@@ -29,6 +29,9 @@ jobs:
       - name: Select Xcode 26
         run: scripts/ci-select-xcode.sh
 
+      - name: PipCore tests
+        run: swift test --package-path Packages/PipCore
+
       - name: Build and unit-test (ad-hoc signed)
         run: |
           set -o pipefail
@@ -36,3 +39,13 @@ jobs:
           xcodebuild -project Pip.xcodeproj -scheme Pip -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath build/dd \
             test | xcbeautify --renderer github-actions
+
+  core-linux:
+    name: core-linux
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: PipCore tests on Linux
+        run: swift test --package-path Packages/PipCore
