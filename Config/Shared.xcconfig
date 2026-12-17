@@ -16,6 +16,11 @@ CODE_SIGN_IDENTITY = -
 DEVELOPMENT_TEAM =
 PROVISIONING_PROFILE_SPECIFIER =
 
+// Version shown in the app. Release builds from CI override both from the tag
+// (v0.0.2 -> 0.0.2) and the run number. Debug builds show "<version>-dev".
+MARKETING_VERSION = 0.0.2
+CURRENT_PROJECT_VERSION = 1
+
 // Hardened Runtime is OFF while Pip is self-signed (Phase A). With it on,
 // macOS library validation only loads code signed by the same Apple Team ID.
 // A self-signed certificate has no Team ID, so dyld refuses Pip.debug.dylib
