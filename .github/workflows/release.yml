@@ -71,6 +71,15 @@ jobs:
           codesign -dvv dist/Pip.app 2>&1 | grep -E 'Authority|Identifier|TeamIdentifier|Signature'
           lipo -archs dist/Pip.app/Contents/MacOS/Pip
 
+      # Catch launch-time failures (e.g. dyld refusing a nested library) before
+      # publishing: start the app, check it is still alive after a few seconds.
+      - name: Launch smoke test
+        run: |
+          dist/Pip.app/Contents/MacOS/Pip > launch.log 2>&1 &
+          PID=$!
+          sleep 8
+          if kill -0 $PID 2>/dev/null; then echo "Pip is running"; kill $PID; else echo "Pip exited at launch:"; cat launch.log; exit 1; fi
+
       - name: Zip and checksum
         run: |
           ZIP="Pip-${GITHUB_REF_NAME}-macos-unsigned.zip"
