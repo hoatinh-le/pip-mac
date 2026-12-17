@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		AA00BB032F6500030039DA55 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = AA00BB022F6500020039DA55 /* Sparkle */; };
+		C0DE00000000000000000003 /* PipCore in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE00000000000000000002 /* PipCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -58,6 +59,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA00BB032F6500030039DA55 /* Sparkle in Frameworks */,
+				C0DE00000000000000000003 /* PipCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -128,6 +130,7 @@
 			name = Pip;
 			packageProductDependencies = (
 				AA00BB022F6500020039DA55 /* Sparkle */,
+				C0DE00000000000000000002 /* PipCore */,
 			);
 			productName = Pip;
 			productReference = 28F22CBF2F56440300A0FC59 /* Pip.app */;
@@ -213,6 +216,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				AA00BB012F6500010039DA55 /* XCRemoteSwiftPackageReference "Sparkle" */,
+				C0DE00000000000000000001 /* XCLocalSwiftPackageReference "Packages/PipCore" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 28F22CC02F56440300A0FC59 /* Products */;
@@ -579,6 +583,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		C0DE00000000000000000001 /* XCLocalSwiftPackageReference "Packages/PipCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/PipCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		AA00BB012F6500010039DA55 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -595,6 +606,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = AA00BB012F6500010039DA55 /* XCRemoteSwiftPackageReference "Sparkle" */;
 			productName = Sparkle;
+		};
+		C0DE00000000000000000002 /* PipCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C0DE00000000000000000001 /* XCLocalSwiftPackageReference "Packages/PipCore" */;
+			productName = PipCore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
