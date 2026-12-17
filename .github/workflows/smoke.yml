@@ -5,7 +5,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15, macos-26, macos-14]
+        os: [macos-15-intel, macos-26-intel, macos-15-large, macos-26]
     runs-on: ${{ matrix.os }}
     steps:
-      - run: sw_vers; ls -d /Applications/Xcode*.app
+      - run: sw_vers; uname -m; ls -d /Applications/Xcode*.app
