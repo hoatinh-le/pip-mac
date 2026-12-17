@@ -1,0 +1,23 @@
+name: Provider request
+description: Ask for support of another AI provider (LLM, speech-to-text, text-to-speech)
+labels: ["provider"]
+body:
+  - type: input
+    id: name
+    attributes: { label: Provider name and link }
+    validations: { required: true }
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options: ["LLM (vision chat)", "Speech-to-text", "Text-to-speech", "Other"]
+    validations: { required: true }
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it run?
+      options: ["Cloud API (bring your own key)", "Local on the Mac"]
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes: { label: Why this provider? (price, privacy, quality, ...) }
