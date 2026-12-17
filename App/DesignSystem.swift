@@ -142,6 +142,8 @@ enum DS {
         /// Kept distinct from the accent since it serves a different purpose
         /// (screen overlay vs in-app UI).
         static let overlayCursorBlue = Color(hex: "#3380FF")
+        /// Error bubble next to the cursor (M1.5).
+        static let errorBubbleRed = Color(hex: "#E5484D")
 
         // ── Floating Button Gradient ─────────────────────────────────
 

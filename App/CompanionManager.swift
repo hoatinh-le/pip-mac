@@ -55,20 +55,15 @@ final class CompanionManager: ObservableObject {
     // Response text is now displayed inline on the cursor overlay via
     // streamingResponseText, so no separate response overlay manager is needed.
 
-    // TODO(M1.3): BYOK — call https://api.anthropic.com/v1/messages directly with the
-    // user's own key from the Keychain. TODO(M2): text-to-speech providers.
-    // The upstream Cloudflare Worker proxy (which held the API keys server-side) was removed in M0.8,
-    // so until M1 there is no provider endpoint. `.invalid` is a reserved domain that
-    // never resolves, so these requests fail fast and Pip speaks a short fallback line.
-    private static let providerNotConfiguredPlaceholderBaseURL = "https://provider-not-configured.invalid"
+    /// Speaks replies with the macOS system voice (M1). Voice providers come in M2.
+    private let speechOutput = SystemSpeechTTSClient()
 
-    private lazy var claudeAPI: ClaudeAPI = {
-        return ClaudeAPI(proxyURL: "\(Self.providerNotConfiguredPlaceholderBaseURL)/chat", model: selectedModel)
-    }()
+    /// The user's own Anthropic key (Keychain) and chosen model (BYOK, M1.3).
+    private let providerSettings = ProviderSettings.shared
 
-    private lazy var elevenLabsTTSClient: ElevenLabsTTSClient = {
-        return ElevenLabsTTSClient(proxyURL: "\(Self.providerNotConfiguredPlaceholderBaseURL)/tts")
-    }()
+    /// True while the bubble next to the cursor shows an error (red, #E5484D).
+    @Published private(set) var isCursorBubbleError: Bool = false
+    private var cursorBubbleHideTask: Task<Void, Never>?
 
     /// Conversation history so Claude remembers prior exchanges within a session.
     /// Each entry is the user's transcript and Claude's response.
@@ -96,15 +91,6 @@ final class CompanionManager: ObservableObject {
     /// Whether the blue cursor overlay is currently visible on screen.
     /// Used by the panel to show accurate status text ("Active" vs "Ready").
     @Published private(set) var isOverlayVisible: Bool = false
-
-    /// The Claude model used for voice responses. Persisted to UserDefaults.
-    @Published var selectedModel: String = UserDefaults.standard.string(forKey: "selectedClaudeModel") ?? "claude-sonnet-4-6"
-
-    func setSelectedModel(_ model: String) {
-        selectedModel = model
-        UserDefaults.standard.set(model, forKey: "selectedClaudeModel")
-        claudeAPI.model = model
-    }
 
     /// User preference for whether the Clicky cursor should be shown.
     /// When toggled off, the overlay is hidden and push-to-talk is disabled.
@@ -143,9 +129,8 @@ final class CompanionManager: ObservableObject {
         bindVoiceStateObservation()
         bindAudioPowerLevel()
         bindShortcutTransitions()
-        // Eagerly touch the Claude API so its TLS warmup handshake completes
-        // well before the onboarding demo fires at ~40s into the video.
-        _ = claudeAPI
+        // Open the TLS connection to api.anthropic.com early (no key is sent).
+        AnthropicClient.warmUpConnection()
 
         // If the user already completed onboarding AND all permissions are
         // still granted, show the cursor overlay immediately. If permissions
@@ -370,8 +355,12 @@ final class CompanionManager: ObservableObject {
 
             // Cancel any in-progress response and TTS from a previous utterance
             currentResponseTask?.cancel()
-            elevenLabsTTSClient.stopPlayback()
+            speechOutput.stopPlayback()
             clearDetectedElementLocation()
+
+            // Warm up the connection while the user is still talking, so the
+            // request starts faster on key-up.
+            AnthropicClient.warmUpConnection()
 
             // Dismiss the onboarding prompt if it's showing
             if showOnboardingPrompt {
@@ -452,14 +441,14 @@ final class CompanionManager: ObservableObject {
 
     // MARK: - AI Response Pipeline
 
-    /// Captures a screenshot, sends it along with the transcript to Claude,
-    /// and plays the response aloud via ElevenLabs TTS. The cursor stays in
-    /// the spinner/processing state until TTS audio begins playing.
+    /// Captures a screenshot, sends it along with the transcript to Claude
+    /// (directly, with the user's own key), and speaks the response with the
+    /// system voice. The cursor shows the spinner until speech starts.
     /// Claude's response may include a [POINT:x,y:label] tag which triggers
     /// the buddy to fly to that element on screen.
     private func sendTranscriptToClaudeWithScreenshot(transcript: String) {
         currentResponseTask?.cancel()
-        elevenLabsTTSClient.stopPlayback()
+        speechOutput.stopPlayback()
 
         currentResponseTask = Task {
             // Stay in processing (spinner) state — no streaming text displayed
@@ -479,18 +468,25 @@ final class CompanionManager: ObservableObject {
                     return (data: capture.imageData, label: capture.label + dimensionInfo)
                 }
 
-                // Pass conversation history so Claude remembers prior exchanges
-                let historyForAPI = conversationHistory.map { entry in
-                    (userPlaceholder: entry.userTranscript, assistantResponse: entry.assistantResponse)
+                // BYOK: the user's own key, read from the Keychain for this request only.
+                guard let anthropicAPIKey = providerSettings.anthropicKeyForRequest else {
+                    throw PipError.missingKey
                 }
 
-                let (fullResponseText, _) = try await claudeAPI.analyzeImageStreaming(
-                    images: labeledImages,
+                // Direct streaming call to api.anthropic.com (no proxy), with the
+                // conversation history so Claude remembers prior exchanges.
+                let fullResponseText = try await AnthropicClient(apiKey: anthropicAPIKey).streamMessage(
+                    model: providerSettings.selectedModelID,
                     systemPrompt: Self.companionVoiceResponseSystemPrompt,
-                    conversationHistory: historyForAPI,
-                    userPrompt: transcript,
+                    history: conversationHistory.map { entry in
+                        ConversationTurn(userText: entry.userTranscript, assistantText: entry.assistantResponse)
+                    },
+                    images: labeledImages.map { image in
+                        LabeledImage(data: image.data, label: image.label)
+                    },
+                    userText: transcript,
                     onTextChunk: { _ in
-                        // No streaming text display — spinner stays until TTS plays
+                        // No streaming text display; the spinner stays until speech starts.
                     }
                 )
 
@@ -572,20 +568,19 @@ final class CompanionManager: ObservableObject {
                 // Play the response via TTS. Keep the spinner (processing state)
                 // until the audio actually starts playing, then switch to responding.
                 if !spokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    do {
-                        try await elevenLabsTTSClient.speakText(spokenText)
-                        // speakText returns after player.play() — audio is now playing
-                        voiceState = .responding
-                    } catch {
-                        print("⚠️ ElevenLabs TTS error: \(error)")
-                        speakCreditsErrorFallback()
-                    }
+                    speechOutput.speakText(spokenText)
+                    voiceState = .responding
                 }
             } catch is CancellationError {
                 // User spoke again — response was interrupted
             } catch {
-                print("⚠️ Companion response error: \(error)")
-                speakCreditsErrorFallback()
+                // PipError never contains the key, so it is safe to log.
+                let pipError = PipError.from(error)
+                print("⚠️ Companion response error: \(pipError)")
+                if pipError == .keyRejected {
+                    providerSettings.noteAnthropicKeyRejected()
+                }
+                presentError(pipError)
             }
 
             if !Task.isCancelled {
@@ -605,7 +600,7 @@ final class CompanionManager: ObservableObject {
         transientHideTask?.cancel()
         transientHideTask = Task {
             // Wait for TTS audio to finish playing
-            while elevenLabsTTSClient.isPlaying {
+            while speechOutput.isPlaying {
                 try? await Task.sleep(nanoseconds: 200_000_000)
                 guard !Task.isCancelled else { return }
             }
@@ -625,15 +620,47 @@ final class CompanionManager: ObservableObject {
         }
     }
 
-    /// Speaks a short error line with the macOS system voice when the AI
-    /// request or text-to-speech fails. Uses NSSpeechSynthesizer so it works
-    /// without any provider.
-    // TODO(M1.5): replace with PipError-specific lines (bad key, busy, offline, timeout).
-    private func speakCreditsErrorFallback() {
-        let utterance = "I can't answer yet. Pip needs your own API key, which arrives in the next version."
-        let synthesizer = NSSpeechSynthesizer()
-        synthesizer.startSpeaking(utterance)
-        voiceState = .responding
+    // MARK: - Errors and the cursor bubble
+
+    /// Tells the user what went wrong (M1.5): the line appears in a bubble next
+    /// to the cursor (red for real errors) and is spoken with the system voice.
+    func presentError(_ pipError: PipError) {
+        showCursorBubble(pipError.userFacingLine, isError: pipError.isShownAsError)
+        speechOutput.speakText(pipError.userFacingLine)
+    }
+
+    /// Shows a short message in the bubble next to the cursor, then fades it out.
+    func showCursorBubble(_ text: String, isError: Bool, visibleForSeconds: Double = 4) {
+        showOverlayTransientlyIfNeeded()
+        cursorBubbleHideTask?.cancel()
+        isCursorBubbleError = isError
+        onboardingPromptText = text
+        showOnboardingPrompt = true
+        withAnimation(.easeIn(duration: 0.2)) {
+            onboardingPromptOpacity = 1.0
+        }
+
+        cursorBubbleHideTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(visibleForSeconds))
+            guard let self, !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) {
+                self.onboardingPromptOpacity = 0.0
+            }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            self.showOnboardingPrompt = false
+            self.onboardingPromptText = ""
+            self.isCursorBubbleError = false
+            self.scheduleTransientHideIfNeeded()
+        }
+    }
+
+    /// Makes the cursor overlay visible for a moment if it is hidden.
+    private func showOverlayTransientlyIfNeeded() {
+        guard !isOverlayVisible else { return }
+        overlayWindowManager.hasShownOverlayBefore = true
+        overlayWindowManager.showOverlay(onScreens: NSScreen.screens, companionManager: self)
+        isOverlayVisible = true
     }
 
     // MARK: - Point Tag Parsing

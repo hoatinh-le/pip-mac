@@ -11,6 +11,6 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Pip uses speech recognition to transcribe your voice when you talk to it</string>
 	<key>VoiceTranscriptionProvider</key>
-	<string>assemblyai</string>
+	<string>apple</string>
 </dict>
 </plist>
