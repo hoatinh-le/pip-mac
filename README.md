@@ -25,7 +25,7 @@ Locally built apps are not quarantined, so Gatekeeper does not block them. Pip l
 
 ## Status
 
-Pip is being built in public, milestone by milestone. See the [Pip roadmap board](https://github.com/users/hoatinh-le/projects) and the [milestones](https://github.com/hoatinh-le/pip-mac/milestones).
+Pip is being built in public, milestone by milestone. See the [Pip board](https://github.com/users/hoatinh-le/projects/1) and the [milestones](https://github.com/hoatinh-le/pip-mac/milestones).
 
 ## Credits
 
