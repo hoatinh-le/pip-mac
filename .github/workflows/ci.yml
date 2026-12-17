@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: No-telemetry check
+        run: scripts/check-no-telemetry.sh
+
+      - name: Select Xcode 26
+        run: scripts/ci-select-xcode.sh
+
+      - name: Build and unit-test (ad-hoc signed)
+        run: |
+          set -o pipefail
+          command -v xcbeautify >/dev/null || brew install xcbeautify
+          xcodebuild -project Pip.xcodeproj -scheme Pip -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build/dd \
+            test | xcbeautify --renderer github-actions
