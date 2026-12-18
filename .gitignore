@@ -12,3 +12,6 @@ coding-plans/
 .build/
 .swiftpm/
 .serena/
+
+# Pointing eval captures are screenshots of your own screen: kept local unless you publish them.
+evals/pointing/local/

@@ -35,6 +35,9 @@ jobs:
       - name: PipCore tests
         run: swift test --package-path Packages/PipCore
 
+      - name: Build the pointing eval tool
+        run: swift build --package-path Tools/PointingEval
+
       - name: Build and unit-test (ad-hoc signed)
         run: |
           set -o pipefail

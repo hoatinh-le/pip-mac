@@ -1,6 +1,6 @@
 //
 //  AXInspector.swift
-//  Pip
+//  PipCore (macOS only; shared by the app and Tools/PointingEval)
 //
 //  Reads the accessibility tree around a point (M3.4, plan §4.5) so Snapper
 //  can land the buddy on the real control. Within a 50 ms / 2000-element
@@ -11,29 +11,34 @@
 //  Uses the Accessibility permission Pip already has; reads, never clicks.
 //
 
+#if canImport(AppKit)
 import AppKit
 import ApplicationServices
-import PipCore
 
 /// The real accessibility element Pip snapped to. Kept so a later version
 /// (M9) can act on what it points at; today it is only read.
-struct AXElementReference: @unchecked Sendable {
-    let element: AXUIElement
+public struct AXElementReference: @unchecked Sendable {
+    public let element: AXUIElement
+    public init(element: AXUIElement) { self.element = element }
 }
 
 @MainActor
-enum AXInspector {
-    static let timeBudget: TimeInterval = 0.05
-    static let nodeBudget = 2000
+public enum AXInspector {
+    public static let timeBudget: TimeInterval = 0.05
+    public static let nodeBudget = 2000
     private static let parentLevels = 4
 
-    struct Inspection {
-        let candidates: [SnapCandidate]
-        let elements: [AXUIElement]
+    public struct Inspection {
+        public let candidates: [SnapCandidate]
+        public let elements: [AXUIElement]
+        public init(candidates: [SnapCandidate], elements: [AXUIElement]) {
+            self.candidates = candidates
+            self.elements = elements
+        }
     }
 
     /// Elements around an AppKit global point.
-    static func inspect(aroundAppKitPoint point: CGPoint) -> Inspection {
+    public static func inspect(aroundAppKitPoint point: CGPoint) -> Inspection {
         guard AXIsProcessTrusted() else { return Inspection(candidates: [], elements: []) }
         let systemWide = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(systemWide, 0.02)
@@ -84,7 +89,7 @@ enum AXInspector {
 
     /// Every labelled element of the frontmost app's menu bar and focused
     /// window, for set-of-marks (M3.5). Bigger budget: it runs once per question.
-    static func inspectFrontmostApp(timeBudget: TimeInterval = 0.15, nodeBudget: Int = 3000) -> (candidates: [MarkCandidate], elements: [AXUIElement]) {
+    public static func inspectFrontmostApp(timeBudget: TimeInterval = 0.15, nodeBudget: Int = 3000) -> (candidates: [MarkCandidate], elements: [AXUIElement]) {
         guard AXIsProcessTrusted(),
               let app = NSWorkspace.shared.frontmostApplication,
               app.bundleIdentifier != Bundle.main.bundleIdentifier else { return ([], []) }
@@ -117,6 +122,28 @@ enum AXInspector {
             }
         }
         return (candidates, elements)
+    }
+
+    /// The labelled element under an AppKit global point (the eval's ground
+    /// truth: the user hovers the element). Walks up a few parents when the
+    /// hit is an unlabelled leaf, e.g. the image inside a button.
+    public static func labelledElement(atAppKitPoint point: CGPoint) -> EvalElement? {
+        guard AXIsProcessTrusted() else { return nil }
+        let systemWide = AXUIElementCreateSystemWide()
+        let mainHeight = NSScreen.screens.first?.frame.height ?? 0
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(mainHeight - point.y), &hit) == .success,
+              var element = hit else { return nil }
+        for _ in 0..<4 {
+            let attributes = batchAttributes(of: element)
+            if !attributes.label.isEmpty, let frame = attributes.frame {
+                return EvalElement(label: attributes.label, role: attributes.role,
+                                   frame: EvalRect(appKitFrame(position: frame.origin, size: frame.size, mainHeight: mainHeight)))
+            }
+            guard let parent = copyElement(element, kAXParentAttribute) else { break }
+            element = parent
+        }
+        return nil
     }
 
     // MARK: - Attributes
@@ -193,3 +220,4 @@ enum AXInspector {
         AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     }
 }
+#endif
