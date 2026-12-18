@@ -110,3 +110,16 @@ public actor KeyDownCapture {
         keyDownAt = nil
     }
 }
+
+extension ScreenFrame {
+    /// The geometry CoordinateMapper needs, as recorded at capture time.
+    public var capturedDisplay: CapturedDisplay {
+        CapturedDisplay(
+            frame: ScreenRect(
+                x: Double(displayFrame.origin.x), y: Double(displayFrame.origin.y),
+                width: Double(displayFrame.size.width), height: Double(displayFrame.size.height)),
+            screenshotWidth: screenshotWidthInPixels,
+            screenshotHeight: screenshotHeightInPixels,
+            isCursorScreen: isCursorScreen)
+    }
+}
