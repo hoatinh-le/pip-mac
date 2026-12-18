@@ -27,11 +27,7 @@ struct PanelSnapshotTests {
             .environment(\.colorScheme, .dark)
             .padding(24)
             .background(Color(white: 0.35))
-        let renderer = ImageRenderer(content: panel)
-        renderer.scale = 2
-        let image = try #require(renderer.nsImage)
-        let tiff = try #require(image.tiffRepresentation)
-        let png = try #require(NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]))
-        try png.write(to: URL(fileURLWithPath: snapshotDirectory).appendingPathComponent("ui-panel.png"))
+        try SnapshotRendering.writePNG(panel, size: CGSize(width: 488, height: 460),
+                                       to: URL(fileURLWithPath: snapshotDirectory).appendingPathComponent("ui-panel.png"))
     }
 }
