@@ -28,26 +28,45 @@ final class SpeechOutput {
 
     var isPlaying: Bool { isStartingToSpeak || isAnswerOpen || (activeEngine?.isPlaying ?? false) }
 
-    // MARK: - Speaking an answer while it streams in (M2.5)
+    // MARK: - Speaking an answer while it streams in (M2.5, M3.3)
 
-    private var sentenceSplitter = SentenceSplitter()
+    private var tagParser = TagStreamParser()
+    private var sentenceCollector = SpokenSentenceCollector()
+    private var consumedAnswerText = ""
+    private var nextSentenceIndex = 0
     /// Sentences waiting for the engine, spoken strictly in order.
-    private var answerQueue: [String] = []
+    private var answerQueue: [(index: Int, text: String)] = []
     private var answerTask: Task<Void, Never>?
     private var isAnswerOpen = false
     private var isAnswerComplete = false
     private var answerEngine: SpeechEngine?
     private var onFirstAudio: (() -> Void)?
+    private var onSentenceStarted: ((Int) -> Void)?
+    private var onPoint: ((PointTag, Int) -> Void)?
 
-    /// A new answer starts: stops anything playing. onFirstAudio runs once,
-    /// when the answer's first words are about to be heard.
-    func beginAnswer(onFirstAudio: @escaping () -> Void) {
+    /// What was said in this answer, tags removed (for the conversation history).
+    var answerSpokenText: String { sentenceCollector.spokenText }
+
+    /// A new answer starts: stops anything playing.
+    /// - onFirstAudio: once, when the first words are about to be heard.
+    /// - onSentenceStarted: sentence N (0-based) starts playing.
+    /// - onPoint: a [POINT] tag, with the sentence it belongs to.
+    func beginAnswer(
+        onFirstAudio: @escaping () -> Void,
+        onSentenceStarted: @escaping (Int) -> Void = { _ in },
+        onPoint: @escaping (PointTag, Int) -> Void = { _, _ in }
+    ) {
         stopPlayback()
-        sentenceSplitter = SentenceSplitter()
+        tagParser = TagStreamParser()
+        sentenceCollector = SpokenSentenceCollector()
+        consumedAnswerText = ""
+        nextSentenceIndex = 0
         answerQueue = []
         isAnswerOpen = true
         isAnswerComplete = false
         self.onFirstAudio = onFirstAudio
+        self.onSentenceStarted = onSentenceStarted
+        self.onPoint = onPoint
         let settings = VoiceSettings.shared
         let engineKind = SpeechEngineDefaults.effectiveEngine(
             selected: settings.selectedEngine, kokoroInstalled: kokoroInstaller.isInstalled)
@@ -58,31 +77,45 @@ final class SpeechOutput {
         activeEngine = engine
     }
 
-    /// The answer text so far: speaks every newly completed sentence.
+    /// The answer text so far (with tags): speaks every newly completed sentence.
     func answerTextDidUpdate(_ textSoFar: String) {
         guard isAnswerOpen, !isAnswerComplete else { return }
-        let sentences = sentenceSplitter.newSentences(in: textSoFar)
-        guard !sentences.isEmpty else { return }
-        answerQueue += sentences
+        consume(upTo: textSoFar)
+    }
+
+    /// The whole answer is in (with tags): speaks what is left.
+    func finishAnswer(_ fullResponseText: String) {
+        guard isAnswerOpen, !isAnswerComplete else { return }
+        consume(upTo: fullResponseText)
+        handle(tagParser.finish())
+        isAnswerComplete = true
         drainAnswerQueue()
     }
 
-    /// The whole answer is in (finalSpokenText has the [POINT] tag removed):
-    /// speaks what is left.
-    func finishAnswer(_ finalSpokenText: String) {
-        guard isAnswerOpen, !isAnswerComplete else { return }
-        isAnswerComplete = true
-        let remainder = sentenceSplitter.remainder(of: finalSpokenText)
-        if !remainder.isEmpty { answerQueue.append(remainder) }
-        drainAnswerQueue()
+    private func consume(upTo text: String) {
+        // Streams only grow; anything else (unexpected) is ignored.
+        guard text.count > consumedAnswerText.count, text.hasPrefix(consumedAnswerText) else { return }
+        let delta = String(text.dropFirst(consumedAnswerText.count))
+        consumedAnswerText = text
+        handle(tagParser.consume(delta))
+    }
+
+    private func handle(_ events: [TagStreamEvent]) {
+        let output = sentenceCollector.collect(events)
+        for point in output.points { onPoint?(point.tag, point.sentenceIndex) }
+        for sentence in output.sentences {
+            answerQueue.append((nextSentenceIndex, sentence))
+            nextSentenceIndex += 1
+        }
+        if !output.sentences.isEmpty { drainAnswerQueue() }
     }
 
     private func drainAnswerQueue() {
         guard answerTask == nil else { return }
         answerTask = Task { [weak self] in
             while let self, !Task.isCancelled, !self.answerQueue.isEmpty {
-                let sentence = self.answerQueue.removeFirst()
-                await self.enqueueAnswerSentence(sentence)
+                let item = self.answerQueue.removeFirst()
+                await self.enqueueAnswerSentence(item.text, index: item.index)
             }
             guard let self, !Task.isCancelled else { return }
             self.answerTask = nil
@@ -94,10 +127,11 @@ final class SpeechOutput {
         }
     }
 
-    private func enqueueAnswerSentence(_ sentence: String) async {
+    private func enqueueAnswerSentence(_ sentence: String, index: Int) async {
         guard let engine = answerEngine else { return }
+        let onStart: @MainActor () -> Void = { [weak self] in self?.onSentenceStarted?(index) }
         do {
-            try await engine.enqueue(sentence)
+            try await engine.enqueue(sentence, onStart: onStart)
         } catch {
             guard !Task.isCancelled, engine !== systemEngine else { return }
             // Kokoro failed (e.g. model missing): the system voice says the rest.
@@ -107,7 +141,7 @@ final class SpeechOutput {
             systemEngine.speechRate = settings.speechRate
             answerEngine = systemEngine
             activeEngine = systemEngine
-            try? await systemEngine.enqueue(sentence)
+            try? await systemEngine.enqueue(sentence, onStart: onStart)
         }
         if let onFirstAudio, !Task.isCancelled {
             self.onFirstAudio = nil
@@ -116,6 +150,7 @@ final class SpeechOutput {
         }
     }
 
+    /// Speaks a whole text at once (previews, error lines).
     func speakText(_ text: String) {
         speakTask?.cancel()
         isStartingToSpeak = true
@@ -133,6 +168,8 @@ final class SpeechOutput {
         answerQueue = []
         isAnswerOpen = false
         onFirstAudio = nil
+        onSentenceStarted = nil
+        onPoint = nil
         isStartingToSpeak = false
         systemEngine.stop()
         kokoroEngine.stop()

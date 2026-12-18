@@ -77,6 +77,17 @@ final class CompanionManager: ObservableObject {
     @Published private(set) var isSpeaking = false
     private var speakingWatchTask: Task<Void, Never>?
 
+    /// A target the buddy will fly to (M3.3), already in AppKit global coordinates.
+    struct BuddyTarget: Sendable {
+        let location: CGPoint
+        let displayFrame: CGRect
+        let label: String?
+    }
+    /// Releases each [POINT] when its sentence starts playing.
+    private var pointScheduler = PointScheduler<BuddyTarget>()
+    private var pointPumpTask: Task<Void, Never>?
+    private var isAnswerStreamFinished = false
+
     private var conversationHistory: [(userTranscript: String, assistantResponse: String)] = []
 
     /// The currently running AI response task, if any. Cancelled when the user
@@ -358,6 +369,7 @@ final class CompanionManager: ObservableObject {
             // Cancel any in-progress response and TTS from a previous utterance
             currentResponseTask?.cancel()
             speechOutput.stopPlayback()
+            cancelPointPump()
             clearDetectedElementLocation()
 
             // Warm up the connection while the user is still talking, so the
@@ -444,6 +456,7 @@ final class CompanionManager: ObservableObject {
     /// Claude's response may include a [POINT:x,y:label] tag which triggers
     /// the buddy to fly to that element on screen.
     private func sendTranscriptToClaudeWithScreenshot(transcript: String) {
+        cancelPointPump()
         currentResponseTask?.cancel()
         speechOutput.stopPlayback()
 
@@ -474,11 +487,31 @@ final class CompanionManager: ObservableObject {
                 LatencyRecorder.shared.markRequestStarted(provider: ProviderRegistry.shared.activeDescription)
                 // Speak each sentence as soon as it has streamed in (M2.5).
                 let speechOutput = self.speechOutput
-                speechOutput.beginAnswer(onFirstAudio: { [weak self] in
-                    guard let self else { return }
-                    if self.voiceState == .processing { self.voiceState = .responding }
-                    self.startSpeakingPulse()
-                })
+                // Points fly as their sentence is spoken (M3.3).
+                let displays = screenCaptures.map(\.capturedDisplay)
+                let displayFrames = screenCaptures.map(\.displayFrame)
+                let coordinateConvention = activeChat.coordinateConvention
+                startPointPump()
+                speechOutput.beginAnswer(
+                    onFirstAudio: { [weak self] in
+                        guard let self else { return }
+                        if self.voiceState == .processing { self.voiceState = .responding }
+                        self.startSpeakingPulse()
+                    },
+                    onSentenceStarted: { [weak self] sentenceIndex in
+                        self?.pointScheduler.sentenceStarted(sentenceIndex)
+                    },
+                    onPoint: { [weak self] tag, sentenceIndex in
+                        guard let self, case .coordinate(let x, let y) = tag.target else { return }
+                        // A screen number that was not captured falls back to the cursor screen.
+                        guard let mapped = CoordinateMapper.map(x: x, y: y, convention: coordinateConvention, screenNumber: tag.screenNumber, displays: displays)
+                            ?? CoordinateMapper.map(x: x, y: y, convention: coordinateConvention, screenNumber: nil, displays: displays) else { return }
+                        print("🎯 Point for sentence \(sentenceIndex): (\(Int(x)), \(Int(y))) → \"\(tag.label ?? "element")\"")
+                        self.pointScheduler.add(
+                            BuddyTarget(location: CGPoint(x: mapped.x, y: mapped.y), displayFrame: displayFrames[mapped.displayIndex], label: tag.label),
+                            sentenceIndex: sentenceIndex)
+                    }
+                )
                 let fullResponseText = try await activeChat.provider.streamReply(
                     VisionChatRequest(
                         model: activeChat.modelID,
@@ -501,40 +534,10 @@ final class CompanionManager: ObservableObject {
 
                 guard !Task.isCancelled else { return }
 
-                // Parse the [POINT:...] tag from Claude's response
-                let parseResult = Self.parsePointingCoordinates(from: fullResponseText)
-                let spokenText = parseResult.spokenText
-
-                // Handle element pointing if Claude returned coordinates.
-                // Switch to idle BEFORE setting the location so the triangle
-                // becomes visible and can fly to the target. Without this, the
-                // spinner hides the triangle and the flight animation is invisible.
-                let hasPointCoordinate = parseResult.coordinate != nil
-                if hasPointCoordinate {
-                    voiceState = .idle
-                }
-
-                // Model numbers -> AppKit global point, using the geometry
-                // recorded at capture time (CoordinateMapper, M3.2). A screen
-                // number that was not captured falls back to the cursor screen.
-                if let pointCoordinate = parseResult.coordinate {
-                    let displays = screenCaptures.map(\.capturedDisplay)
-                    let mappedPoint = CoordinateMapper.map(
-                        x: Double(pointCoordinate.x), y: Double(pointCoordinate.y),
-                        convention: activeChat.coordinateConvention,
-                        screenNumber: parseResult.screenNumber, displays: displays)
-                        ?? CoordinateMapper.map(
-                            x: Double(pointCoordinate.x), y: Double(pointCoordinate.y),
-                            convention: activeChat.coordinateConvention,
-                            screenNumber: nil, displays: displays)
-                    if let mappedPoint {
-                        detectedElementScreenLocation = CGPoint(x: mappedPoint.x, y: mappedPoint.y)
-                        detectedElementDisplayFrame = screenCaptures[mappedPoint.displayIndex].displayFrame
-                    }
-                    print("🎯 Element pointing: (\(Int(pointCoordinate.x)), \(Int(pointCoordinate.y))) → \"\(parseResult.elementLabel ?? "element")\"")
-                } else {
-                    print("🎯 Element pointing: \(parseResult.elementLabel ?? "no element")")
-                }
+                // Say what is left; the points were scheduled while streaming.
+                speechOutput.finishAnswer(fullResponseText)
+                isAnswerStreamFinished = true
+                let spokenText = speechOutput.answerSpokenText
 
                 // Save this exchange to conversation history (with the point tag
                 // stripped so it doesn't confuse future context)
@@ -553,13 +556,13 @@ final class CompanionManager: ObservableObject {
 
                 // Play the response via TTS. Keep the spinner (processing state)
                 // until the audio actually starts playing, then switch to responding.
-                // Says whatever has not been spoken yet (usually the last sentence).
-                speechOutput.finishAnswer(spokenText)
             } catch is CancellationError {
                 // User spoke again — response was interrupted
                 LatencyRecorder.shared.markTurnAbandoned()
+                cancelPointPump()
             } catch {
                 LatencyRecorder.shared.markTurnAbandoned()
+                cancelPointPump()
                 // Drop the half-spoken answer; the error line is said instead.
                 speechOutput.stopPlayback()
                 // PipError never contains the key, so it is safe to log.
@@ -576,6 +579,42 @@ final class CompanionManager: ObservableObject {
                 scheduleTransientHideIfNeeded()
             }
         }
+    }
+
+    /// Flies the buddy to each scheduled point at the right moment (M3.3).
+    /// When speech has ended, any points still waiting are shown in order.
+    private func startPointPump() {
+        pointPumpTask?.cancel()
+        pointScheduler = PointScheduler<BuddyTarget>()
+        isAnswerStreamFinished = false
+        pointPumpTask = Task { [weak self] in
+            while let self, !Task.isCancelled {
+                if self.isAnswerStreamFinished && !self.speechOutput.isPlaying {
+                    self.pointScheduler.releaseAll()
+                }
+                if let target = self.pointScheduler.nextPoint(now: Date()) {
+                    self.flyBuddy(to: target)
+                }
+                if self.isAnswerStreamFinished && !self.speechOutput.isPlaying && !self.pointScheduler.hasPendingPoints {
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+    }
+
+    private func cancelPointPump() {
+        pointPumpTask?.cancel()
+        pointPumpTask = nil
+        pointScheduler = PointScheduler<BuddyTarget>()
+    }
+
+    private func flyBuddy(to target: BuddyTarget) {
+        // The spinner hides the triangle; make sure it is visible to fly.
+        if voiceState == .processing { voiceState = .idle }
+        detectedElementBubbleText = target.label
+        detectedElementDisplayFrame = target.displayFrame
+        detectedElementScreenLocation = target.location
     }
 
     /// isSpeaking stays true while the answer is audible (M2.5).
