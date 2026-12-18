@@ -85,7 +85,10 @@ enum HC {
         static let settingsSize = CGSize(width: 800, height: 648)
         static let dotPitch: CGFloat = 16
         static let dotSize: CGFloat = 1.2
-        static let panelBottomRadius: CGFloat = 16
+        /// Live window capture of the reference: bottom corners ~18 pt, and
+        /// 6 pt concave ears where the panel meets the top of the screen.
+        static let panelBottomRadius: CGFloat = 18
+        static let panelEarRadius: CGFloat = 6
         /// Top bar: controls from y 6 to 33.5 pt.
         static let topBarHeight: CGFloat = 40
         static let topBarControlHeight: CGFloat = 27

@@ -65,16 +65,23 @@ struct NotchShellView: View {
     private var rect: CGRect { model.geometry.localRect(model.shapeRect) }
 
     private var shape: NotchIslandShape {
-        if model.isOpen { return NotchIslandShape(topRadius: 0, bottomRadius: HC.Metrics.panelBottomRadius) }
-        return NotchIslandShape(topRadius: isPill ? 16 : 0, bottomRadius: isPill ? 16 : NotchIslandView.bottomRadius)
+        if model.isOpen {
+            return NotchIslandShape(topRadius: 0, bottomRadius: HC.Metrics.panelBottomRadius,
+                                    earRadius: isPill ? 0 : HC.Metrics.panelEarRadius)
+        }
+        return NotchIslandShape(topRadius: isPill ? 16 : 0, bottomRadius: isPill ? 16 : NotchIslandView.bottomRadius,
+                                earRadius: isPill ? 0 : NotchIslandView.earRadius)
     }
+
+    /// The ears hang outside the body rect.
+    private var ear: CGFloat { shape.earRadius }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
             shell
-                .frame(width: rect.width, height: rect.height, alignment: .top)
-                .offset(x: rect.minX, y: rect.minY)
+                .frame(width: rect.width + 2 * ear, height: rect.height, alignment: .top)
+                .offset(x: rect.minX - ear, y: rect.minY)
                 .opacity(model.isVisible ? 1 : 0)
         }
         .frame(width: model.geometry.windowRect.width, height: model.geometry.windowRect.height, alignment: .topLeading)

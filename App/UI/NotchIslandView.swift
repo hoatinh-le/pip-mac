@@ -55,21 +55,47 @@ enum NotchIslandState: Equatable {
 struct NotchIslandShape: Shape {
     var topRadius: CGFloat = 0
     var bottomRadius: CGFloat = NotchIslandView.bottomRadius
+    /// Concave flares at the top corners, so the shape melts into the top
+    /// edge of the screen like the hardware notch. Measured: 5 pt on the
+    /// island, 6 pt on the open panel. The body is inset by this much on
+    /// each side; the top edge spans the full rect.
+    var earRadius: CGFloat = 0
 
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(topRadius, bottomRadius) }
-        set { topRadius = newValue.first; bottomRadius = newValue.second }
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
+        get { AnimatablePair(AnimatablePair(topRadius, bottomRadius), earRadius) }
+        set { topRadius = newValue.first.first; bottomRadius = newValue.first.second; earRadius = newValue.second }
     }
 
     func path(in rect: CGRect) -> Path {
-        let maxRadius = min(rect.width, rect.height) / 2
-        return UnevenRoundedRectangle(
-            topLeadingRadius: min(topRadius, maxRadius),
-            bottomLeadingRadius: min(bottomRadius, maxRadius),
-            bottomTrailingRadius: min(bottomRadius, maxRadius),
-            topTrailingRadius: min(topRadius, maxRadius),
-            style: .circular
-        ).path(in: rect)
+        let e = max(0, min(earRadius, rect.width / 4, rect.height / 2))
+        let body = rect.insetBy(dx: e, dy: 0)
+        let maxRadius = min(body.width, body.height) / 2
+        if e < 0.01 {
+            return UnevenRoundedRectangle(
+                topLeadingRadius: min(topRadius, maxRadius),
+                bottomLeadingRadius: min(bottomRadius, maxRadius),
+                bottomTrailingRadius: min(bottomRadius, maxRadius),
+                topTrailingRadius: min(topRadius, maxRadius),
+                style: .circular
+            ).path(in: rect)
+        }
+        let r = min(bottomRadius, maxRadius)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        // Right ear: from the top edge curving in and down to the body. The
+        // control point sits on the diagonal, which gives the reference taper
+        // (out by 5, 3, 2, 1.25, 1, 0 pt over the first 5 pt on the island).
+        path.addQuadCurve(to: CGPoint(x: body.maxX, y: rect.minY + e), control: CGPoint(x: body.maxX + 0.35 * e, y: rect.minY + 0.35 * e))
+        path.addLine(to: CGPoint(x: body.maxX, y: body.maxY - r))
+        path.addArc(tangent1End: CGPoint(x: body.maxX, y: body.maxY), tangent2End: CGPoint(x: body.maxX - r, y: body.maxY), radius: r)
+        path.addLine(to: CGPoint(x: body.minX + r, y: body.maxY))
+        path.addArc(tangent1End: CGPoint(x: body.minX, y: body.maxY), tangent2End: CGPoint(x: body.minX, y: body.maxY - r), radius: r)
+        path.addLine(to: CGPoint(x: body.minX, y: rect.minY + e))
+        // Left ear.
+        path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.minY), control: CGPoint(x: body.minX - 0.35 * e, y: rect.minY + 0.35 * e))
+        path.closeSubpath()
+        return path
     }
 }
 
@@ -85,6 +111,7 @@ struct NotchIslandView: View {
     static let idleWidth: CGFloat = 185.5
     static let activeWidth: CGFloat = 345.5
     static let bottomRadius: CGFloat = 13
+    static let earRadius: CGFloat = 5
 
     private var width: CGFloat { state == .idle ? Self.idleWidth : Self.activeWidth }
 
