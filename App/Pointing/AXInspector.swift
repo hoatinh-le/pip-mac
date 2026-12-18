@@ -82,6 +82,43 @@ enum AXInspector {
         return Inspection(candidates: candidates, elements: elements)
     }
 
+    /// Every labelled element of the frontmost app's menu bar and focused
+    /// window, for set-of-marks (M3.5). Bigger budget: it runs once per question.
+    static func inspectFrontmostApp(timeBudget: TimeInterval = 0.15, nodeBudget: Int = 3000) -> (candidates: [MarkCandidate], elements: [AXUIElement]) {
+        guard AXIsProcessTrusted(),
+              let app = NSWorkspace.shared.frontmostApplication,
+              app.bundleIdentifier != Bundle.main.bundleIdentifier else { return ([], []) }
+        let appElement = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(appElement, 0.05)
+        enableManualAccessibilityIfChromium(for: appElement)
+        let mainHeight = NSScreen.screens.first?.frame.height ?? 0
+        let deadline = Date().addingTimeInterval(timeBudget)
+
+        var queue: [AXUIElement] = []
+        if let menuBar = copyElement(appElement, kAXMenuBarAttribute) { queue.append(menuBar) }
+        if let window = copyElement(appElement, kAXFocusedWindowAttribute) { queue.append(window) }
+
+        var candidates: [MarkCandidate] = []
+        var elements: [AXUIElement] = []
+        var visited = 0
+        while !queue.isEmpty, visited < nodeBudget, Date() < deadline {
+            let element = queue.removeFirst()
+            visited += 1
+            let attributes = batchAttributes(of: element)
+            if let frame = attributes.frame, !attributes.label.isEmpty {
+                candidates.append(MarkCandidate(
+                    frame: appKitFrame(position: frame.origin, size: frame.size, mainHeight: mainHeight),
+                    label: attributes.label, role: attributes.role, elementIndex: elements.count))
+                elements.append(element)
+            }
+            // A menu bar item's children are its closed menu: not on screen.
+            if attributes.role != kAXMenuBarItemRole as String {
+                queue.append(contentsOf: attributes.children.prefix(300))
+            }
+        }
+        return (candidates, elements)
+    }
+
     // MARK: - Attributes
 
     private static func copyValue(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {

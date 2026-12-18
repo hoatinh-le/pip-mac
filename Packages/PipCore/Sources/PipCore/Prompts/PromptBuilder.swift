@@ -37,11 +37,18 @@ public enum PromptBuilder {
     }
 
     /// The system prompt for spoken answers (prompts/voice-system.md).
-    public static func voiceSystemPrompt(appName: String = "pip", screenCount: Int) throws -> String {
-        try fill(loadTemplate(named: "voice-system"), values: [
+    /// markedScreen: the 1-based screen that has set-of-marks chips (M3.5),
+    /// which adds prompts/voice-system-marks.md.
+    public static func voiceSystemPrompt(appName: String = "pip", screenCount: Int, markedScreen: Int? = nil) throws -> String {
+        let base = try fill(loadTemplate(named: "voice-system"), values: [
             "app_name": appName,
             "screens": screensDescription(screenCount: screenCount),
         ])
+        guard let markedScreen else { return base }
+        let marks = try fill(loadTemplate(named: "voice-system-marks"), values: [
+            "marked_screen": screenCount > 1 ? "screen \(markedScreen)" : "the user's screen",
+        ])
+        return base + "\n\n" + marks
     }
 
     /// "their screen", "their two screens", ... (spelled out, as the prompt asks for speech).

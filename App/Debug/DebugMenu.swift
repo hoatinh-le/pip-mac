@@ -33,6 +33,10 @@ final class DebugMenu: NSObject {
         copy.target = self
         menu.addItem(copy)
 
+        let marks = NSMenuItem(title: "Show Marks", action: #selector(showMarks), keyEquivalent: "")
+        marks.target = self
+        menu.addItem(marks)
+
         let simulate = NSMenuItem(title: "Simulate Error", action: #selector(simulateError), keyEquivalent: "")
         simulate.target = self
         menu.addItem(simulate)
@@ -55,6 +59,22 @@ final class DebugMenu: NSObject {
     @objc private func toggleForcePill() {
         let key = NotchController.forcePillDefaultsKey
         UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: key), forKey: key)
+    }
+
+    /// Draws the set-of-marks chips (M3.5) on a fresh screenshot of the cursor
+    /// screen and opens it in Preview. The image stays in a temporary folder.
+    @objc private func showMarks() {
+        Task { @MainActor in
+            guard let frames = try? await OnDemandScreenSource().captureFrames(FrameRequest()),
+                  let index = frames.firstIndex(where: \.isCursorScreen) ?? (frames.isEmpty ? nil : 0) else { return }
+            let inspection = AXInspector.inspectFrontmostApp()
+            let marks = SetOfMarksBuilder.build(candidates: inspection.candidates, display: frames[index].capturedDisplay, screenNumber: index + 1)
+            guard let image = MarkRenderer.draw(marks, on: frames[index].imageData) else { return }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("pip-marks.jpg")
+            try? image.write(to: url)
+            print("🔢 Show Marks: \(marks.marks.count) marks\n\(marks.textList)")
+            NSWorkspace.shared.open(url)
+        }
     }
 
     @objc private func simulateError() {

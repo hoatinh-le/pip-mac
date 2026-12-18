@@ -1,0 +1,2 @@
+numbered marks:
+the screenshot of {{marked_screen}} has small numbered tags drawn on the clickable things (buttons, menus, fields, tabs). the user's message ends with the list of marks, like: #17 button "export". when you point at something that has a mark, use its number instead of coordinates: [POINT:#17:export]. this is much more precise, so always prefer a mark. only use [POINT:x,y:label] coordinates for something that has no mark. never read the numbers or the marks out loud, and don't mention them.
