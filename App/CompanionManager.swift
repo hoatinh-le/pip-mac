@@ -72,6 +72,10 @@ final class CompanionManager: ObservableObject {
     /// Bumped each time Pip takes a screenshot; the buddy plays its capture
     /// glint (scale 1.0 → 1.15 → 1.0, 120 ms) when this changes.
     @Published private(set) var captureFlashCount = 0
+    /// True from the first audio of an answer until it has been spoken; the
+    /// buddy shows its speaking pulse (glow 8 → 12 pt, 1.2 s loop).
+    @Published private(set) var isSpeaking = false
+    private var speakingWatchTask: Task<Void, Never>?
 
     private var conversationHistory: [(userTranscript: String, assistantResponse: String)] = []
 
@@ -468,6 +472,13 @@ final class CompanionManager: ObservableObject {
                 // user's key, or a local server), via one interface (M2.1).
                 let activeChat = try ProviderRegistry.shared.activeChat()
                 LatencyRecorder.shared.markRequestStarted(provider: ProviderRegistry.shared.activeDescription)
+                // Speak each sentence as soon as it has streamed in (M2.5).
+                let speechOutput = self.speechOutput
+                speechOutput.beginAnswer(onFirstAudio: { [weak self] in
+                    guard let self else { return }
+                    if self.voiceState == .processing { self.voiceState = .responding }
+                    self.startSpeakingPulse()
+                })
                 let fullResponseText = try await activeChat.provider.streamReply(
                     VisionChatRequest(
                         model: activeChat.modelID,
@@ -481,9 +492,10 @@ final class CompanionManager: ObservableObject {
                         },
                         userText: transcript
                     ),
-                    onTextChunk: { _ in
+                    onTextChunk: { textSoFar in
                         // No streaming text display; the spinner stays until speech starts.
                         await LatencyRecorder.shared.markFirstToken()
+                        await speechOutput.answerTextDidUpdate(textSoFar)
                     }
                 )
 
@@ -568,15 +580,15 @@ final class CompanionManager: ObservableObject {
 
                 // Play the response via TTS. Keep the spinner (processing state)
                 // until the audio actually starts playing, then switch to responding.
-                if !spokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    speechOutput.speakText(spokenText)
-                    voiceState = .responding
-                }
+                // Says whatever has not been spoken yet (usually the last sentence).
+                speechOutput.finishAnswer(spokenText)
             } catch is CancellationError {
                 // User spoke again — response was interrupted
                 LatencyRecorder.shared.markTurnAbandoned()
             } catch {
                 LatencyRecorder.shared.markTurnAbandoned()
+                // Drop the half-spoken answer; the error line is said instead.
+                speechOutput.stopPlayback()
                 // PipError never contains the key, so it is safe to log.
                 let pipError = PipError.from(error)
                 print("⚠️ Companion response error: \(pipError)")
@@ -590,6 +602,19 @@ final class CompanionManager: ObservableObject {
                 voiceState = .idle
                 scheduleTransientHideIfNeeded()
             }
+        }
+    }
+
+    /// isSpeaking stays true while the answer is audible (M2.5).
+    private func startSpeakingPulse() {
+        isSpeaking = true
+        speakingWatchTask?.cancel()
+        speakingWatchTask = Task { [weak self] in
+            while let self, !Task.isCancelled, self.speechOutput.isPlaying {
+                try? await Task.sleep(nanoseconds: 150_000_000)
+            }
+            guard !Task.isCancelled else { return }
+            self?.isSpeaking = false
         }
     }
 
