@@ -160,6 +160,16 @@ struct BlueCursorView: View {
     /// an energetic "swooping" feel.
     @State private var buddyFlightScale: CGFloat = 1.0
 
+    /// Capture glint (M2.2): 1.0 -> 1.15 -> 1.0 over 120 ms each time Pip
+    /// takes a screenshot (captureFlashCount goes up).
+    @State private var captureGlintScale: CGFloat = 1.0
+
+    /// Speaking glow (M2.5): 0 -> 1 -> 0 on a 1.2 s loop while isSpeaking,
+    /// which moves the triangle's glow between 8 and 12 pt.
+    @State private var speakingGlowPhase: CGFloat = 0
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     /// Scale factor for the navigation speech bubble's pop-in entrance.
     /// Starts at 0.5 and springs to 1.0 when the first character appears.
     @State private var navigationBubbleScale: CGFloat = 1.0
@@ -260,8 +270,8 @@ struct BlueCursorView: View {
                 .fill(DS.Colors.buddy)
                 .frame(width: 16, height: 16)
                 .rotationEffect(.degrees(triangleRotationDegrees))
-                .shadow(color: DS.Colors.buddy, radius: 8 + (buddyFlightScale - 1.0) * 20, x: 0, y: 0)
-                .scaleEffect(buddyFlightScale)
+                .shadow(color: DS.Colors.buddy, radius: BuddyGlow.radius(flightScale: buddyFlightScale, speakingPhase: speakingGlowPhase), x: 0, y: 0)
+                .scaleEffect(buddyFlightScale * captureGlintScale)
                 .opacity(buddyIsVisibleOnThisScreen && (companionManager.voiceState == .idle || companionManager.voiceState == .responding) ? cursorOpacity : 0)
                 .position(cursorPosition)
                 .animation(
@@ -278,6 +288,7 @@ struct BlueCursorView: View {
 
             // Blue waveform — replaces the triangle while listening
             BlueCursorWaveformView(audioPowerLevel: companionManager.currentAudioPowerLevel)
+                .scaleEffect(captureGlintScale)
                 .opacity(buddyIsVisibleOnThisScreen && companionManager.voiceState == .listening ? cursorOpacity : 0)
                 .position(cursorPosition)
                 .animation(.spring(response: 0.2, dampingFraction: 0.6, blendDuration: 0), value: cursorPosition)
@@ -320,6 +331,23 @@ struct BlueCursorView: View {
         .onDisappear {
             timer?.invalidate()
             navigationAnimationTimer?.invalidate()
+        }
+        .onChange(of: companionManager.captureFlashCount) { _ in
+            guard !reduceMotion else { return }
+            withAnimation(.easeOut(duration: BuddyGlow.glintDuration / 2)) { captureGlintScale = BuddyGlow.glintPeakScale }
+            DispatchQueue.main.asyncAfter(deadline: .now() + BuddyGlow.glintDuration / 2) {
+                withAnimation(.easeIn(duration: BuddyGlow.glintDuration / 2)) { captureGlintScale = 1.0 }
+            }
+        }
+        .onChange(of: companionManager.isSpeaking) { speaking in
+            if speaking && !reduceMotion {
+                speakingGlowPhase = 0
+                withAnimation(.easeInOut(duration: BuddyGlow.speakingLoop / 2).repeatForever(autoreverses: true)) {
+                    speakingGlowPhase = 1
+                }
+            } else {
+                withAnimation(.easeOut(duration: 0.2)) { speakingGlowPhase = 0 }
+            }
         }
         .onChange(of: companionManager.detectedElementScreenLocation) { newLocation in
             // When a UI element location is detected, navigate the buddy to
@@ -789,5 +817,21 @@ class OverlayWindowManager {
 
     func isShowingOverlay() -> Bool {
         return !overlayWindows.isEmpty
+    }
+}
+
+
+/// Buddy glow and glint numbers (build-steps M2.2 / M2.5).
+enum BuddyGlow {
+    static let baseRadius: CGFloat = 8
+    static let speakingExtra: CGFloat = 4
+    static let speakingLoop: Double = 1.2
+    static let glintDuration: Double = 0.12
+    static let glintPeakScale: CGFloat = 1.15
+
+    /// 8 pt at rest, up to 12 pt at the top of the speaking pulse, plus the
+    /// extra glow while the buddy swoops to a target.
+    static func radius(flightScale: CGFloat, speakingPhase: CGFloat) -> CGFloat {
+        baseRadius + speakingExtra * max(0, min(1, speakingPhase)) + (flightScale - 1.0) * 20
     }
 }
