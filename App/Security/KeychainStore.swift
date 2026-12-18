@@ -25,8 +25,19 @@ struct KeychainStore {
     /// key: a fresh debug build has a new code signature, so macOS shows a
     /// Keychain access prompt that blocks launch until someone answers it.
     static let appKeys = KeychainStore(
-        service: isHostingTests ? "io.github.hoatinh-le.pip.apikey.test-host" : "io.github.hoatinh-le.pip.apikey"
+        service: isHostingTests || isUICaptureRun ? "io.github.hoatinh-le.pip.apikey.test-host" : "io.github.hoatinh-le.pip.apikey"
     )
+
+    /// DEBUG only: a scripted live UI capture (PIP_UI_CAPTURE=1, see
+    /// App/UI/DebugUIHooks.swift) must not read the real key either, or the
+    /// launch blocks on the same Keychain prompt.
+    static var isUICaptureRun: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.environment["PIP_UI_CAPTURE"] == "1"
+        #else
+        return false
+        #endif
+    }
 
     static var isHostingTests: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
