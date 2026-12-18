@@ -161,4 +161,17 @@ struct PanelSnapshotTests {
                                            to: URL(fileURLWithPath: snapshotDirectory).appendingPathComponent("\(name).png"))
         }
     }
+    /// Regression: the notch window must stay above the menu bar and flush
+    /// with the top of the screen (it was pushed 33 pt down once).
+    @Test func notchWindowSitsOnTopOfTheMenuBar() {
+        guard let screen = NSScreen.main else { return }
+        let frame = CGRect(x: screen.frame.midX - 300, y: screen.frame.maxY - 400, width: 600, height: 400)
+        let panel = NotchController.makePanel(frame: frame)
+        panel.setFrame(frame, display: false)
+        #expect(panel.level.rawValue > NSWindow.Level.mainMenu.rawValue)
+        #expect(panel.frame.maxY == screen.frame.maxY)
+        #expect(panel.collectionBehavior.contains(.canJoinAllSpaces))
+        #expect(panel.collectionBehavior.contains(.stationary))
+        #expect(panel.ignoresMouseEvents)
+    }
 }
