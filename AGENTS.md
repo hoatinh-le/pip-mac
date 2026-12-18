@@ -9,7 +9,9 @@ Pip is an open-source, bring-your-own-key (BYOK) fork of [farzaa/clicky](https:/
 
 **Pip rules:** no telemetry of any kind (`scripts/check-no-telemetry.sh` runs in CI); no proxy server — the user's own API keys live in the macOS Keychain and the app calls providers directly (M1); keys are never logged. Source code lives in `App/` (was `leanring-buddy/` upstream).
 
-**Status (M0):** the upstream Cloudflare Worker, PostHog, FormSpark and the Mux onboarding video were removed. Provider calls currently point at a placeholder `https://provider-not-configured.invalid` (see `TODO(M1.3)` / `TODO(M1.6)` / `TODO(M2)` in the code), so chat, cloud transcription and TTS fail fast with a spoken fallback line until M1.
+**Status (M1):** Pip calls `https://api.anthropic.com/v1/messages` directly (streaming) with the user's own key from the Keychain (`App/Security/KeychainStore.swift`, service `io.github.hoatinh-le.pip.apikey`), via `PipCore.AnthropicClient`. Settings window: `App/Settings/` (Providers & Keys, Debug › Simulate error, About). Speech-to-text: Apple Speech (`VoiceTranscriptionProvider = apple`). Voice: macOS system voice (`SystemSpeechTTSClient`). Errors: `PipCore.PipError` → red bubble + spoken line. The AssemblyAI/OpenAI/ElevenLabs clients are unused leftovers until M2.
+
+**PipCore** (`Packages/PipCore`, pure Swift, tested on macOS + Linux with `swift test --package-path Packages/PipCore`): PointTagParser, KeyMask, KeyState, PipError, AnthropicAPI/AnthropicClient, SSEParser, PromptBuilder. Prompts are Markdown files in `Packages/PipCore/Sources/PipCore/Resources/prompts/` (see `prompts/README.md`).
 
 ## Architecture
 
