@@ -55,6 +55,33 @@ struct VoiceSettingsTests {
     }
 }
 
+extension VoiceSettingsTests {
+    @Test func kokoroBecomesTheDefaultOnlyWithoutAnExplicitChoice() {
+        let settings = makeSettings()
+        settings.applyKokoroInstalledDefault()
+        #expect(settings.selectedEngine == .kokoro)
+
+        let choosy = makeSettings()
+        choosy.chooseEngine(.system)
+        choosy.applyKokoroInstalledDefault()
+        #expect(choosy.selectedEngine == .system)
+    }
+
+    @Test func comingSoonEnginesCannotBeChosen() {
+        let settings = makeSettings()
+        settings.chooseEngine(.elevenLabs)
+        #expect(settings.selectedEngine == .system)
+        #expect(!settings.userChoseEngine)
+    }
+
+    @Test func removingKokoroFallsBackToTheSystemVoice() {
+        let settings = makeSettings()
+        settings.chooseEngine(.kokoro)
+        settings.kokoroWasRemoved()
+        #expect(settings.selectedEngine == .system)
+    }
+}
+
 @MainActor
 struct SystemSpeechEngineTests {
 

@@ -18,6 +18,7 @@ final class VoiceSettings: ObservableObject {
     static let defaultSpeechRate: Double = 1.0
 
     private static let selectedEngineDefaultsKey = "voiceSettings.selectedEngine"
+    private static let explicitEngineChoiceDefaultsKey = "voiceSettings.userChoseEngine"
     private static let speechRateDefaultsKey = "voiceSettings.speechRate"
     private static let voiceIdentifiersDefaultsKey = "voiceSettings.voiceIdentifiersByEngine"
 
@@ -29,6 +30,11 @@ final class VoiceSettings: ObservableObject {
     }
     @Published private var voiceIdentifiersByEngine: [String: String] {
         didSet { userDefaults.set(voiceIdentifiersByEngine, forKey: Self.voiceIdentifiersDefaultsKey) }
+    }
+    /// True once the user picked an engine in Settings › Voice. Until then
+    /// Pip may switch the default itself (to Kokoro, once it is installed).
+    private(set) var userChoseEngine: Bool {
+        didSet { userDefaults.set(userChoseEngine, forKey: Self.explicitEngineChoiceDefaultsKey) }
     }
 
     private let userDefaults: UserDefaults
@@ -43,6 +49,25 @@ final class VoiceSettings: ObservableObject {
             self.speechRate = Self.defaultSpeechRate
         }
         self.voiceIdentifiersByEngine = userDefaults.dictionary(forKey: Self.voiceIdentifiersDefaultsKey) as? [String: String] ?? [:]
+        self.userChoseEngine = userDefaults.bool(forKey: Self.explicitEngineChoiceDefaultsKey)
+    }
+
+    /// The user picked an engine in Settings (coming-soon engines are ignored).
+    func chooseEngine(_ engine: SpeechEngineKind) {
+        guard !engine.isComingSoon else { return }
+        selectedEngine = engine
+        userChoseEngine = true
+    }
+
+    /// Called after the Kokoro download finishes: Kokoro becomes the default
+    /// unless the user already picked an engine.
+    func applyKokoroInstalledDefault() {
+        selectedEngine = SpeechEngineDefaults.engineAfterKokoroInstall(current: selectedEngine, userChoseExplicitly: userChoseEngine)
+    }
+
+    /// Called after Kokoro is removed, so Pip never stays on a missing engine.
+    func kokoroWasRemoved() {
+        if selectedEngine == .kokoro { selectedEngine = .system }
     }
 
     func voiceIdentifier(for engine: SpeechEngineKind) -> String? {

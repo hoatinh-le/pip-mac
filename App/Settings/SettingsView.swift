@@ -204,21 +204,36 @@ struct PasteKeySheet: View {
 
 struct VoiceSettingsView: View {
     @ObservedObject var voiceSettings: VoiceSettings
+    @ObservedObject private var kokoroInstaller = KokoroModelInstaller.shared
     @State private var installedVoices: [InstalledVoiceInfo] = SystemSpeechEngine.installedEnglishVoices()
 
-    static let previewText = "hi, i'm pip. this is how i sound."
+    static let previewText = "hi! this is how i sound. ask me anything on your screen."
 
-    private var systemVoiceIdentifierBinding: Binding<String?> {
+    private var engineBinding: Binding<SpeechEngineKind> {
         Binding(
-            get: { voiceSettings.voiceIdentifier(for: .system) },
-            set: { voiceSettings.setVoiceIdentifier($0, for: .system) }
+            get: { voiceSettings.selectedEngine },
+            set: { voiceSettings.chooseEngine($0) }
+        )
+    }
+
+    private func voiceIdentifierBinding(for engine: SpeechEngineKind) -> Binding<String?> {
+        Binding(
+            get: { voiceSettings.voiceIdentifier(for: engine) },
+            set: { voiceSettings.setVoiceIdentifier($0, for: engine) }
+        )
+    }
+
+    private var kokoroVoiceBinding: Binding<String> {
+        Binding(
+            get: { KokoroVoiceCatalog.resolvedVoice(voiceSettings.voiceIdentifier(for: .kokoro)) },
+            set: { voiceSettings.setVoiceIdentifier($0, for: .kokoro) }
         )
     }
 
     var body: some View {
         Form {
             Section("Engine") {
-                Picker("Engine", selection: $voiceSettings.selectedEngine) {
+                Picker("Engine", selection: engineBinding) {
                     ForEach(SpeechEngineKind.allCases) { engine in
                         engineRow(engine).tag(engine)
                     }
@@ -227,9 +242,20 @@ struct VoiceSettingsView: View {
                 .labelsHidden()
             }
 
-            if voiceSettings.selectedEngine == .system {
-                Section("Voice") {
-                    Picker("Voice", selection: systemVoiceIdentifierBinding) {
+            Section("Kokoro voice model") {
+                kokoroInstallRow
+            }
+
+            Section("Voice") {
+                switch voiceSettings.selectedEngine {
+                case .kokoro:
+                    Picker("Voice", selection: kokoroVoiceBinding) {
+                        ForEach(KokoroVoiceCatalog.englishVoices, id: \.self) { voiceID in
+                            Text(KokoroVoiceCatalog.displayName(for: voiceID)).tag(voiceID)
+                        }
+                    }
+                case .system, .elevenLabs:
+                    Picker("Voice", selection: voiceIdentifierBinding(for: .system)) {
                         Text("Automatic (best available)").tag(String?.none)
                         ForEach(installedVoices, id: \.identifier) { voice in
                             Text(VoiceRanking.displayName(for: voice)).tag(String?.some(voice.identifier))
@@ -245,6 +271,12 @@ struct VoiceSettingsView: View {
                         }
                     }
                 }
+
+                Button {
+                    SpeechOutput.shared.speakText(Self.previewText)
+                } label: {
+                    Label("Preview", systemImage: "play.fill")
+                }
             }
 
             Section("Speed") {
@@ -254,14 +286,9 @@ struct VoiceSettingsView: View {
                         .font(.system(.body, design: .monospaced))
                         .frame(width: 56, alignment: .trailing)
                 }
-            }
-
-            Section {
-                Button {
-                    SpeechOutput.shared.speakText(Self.previewText)
-                } label: {
-                    Label("Preview", systemImage: "play.fill")
-                }
+                Text("How fast Pip talks. Kicks in on the next reply.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -269,13 +296,67 @@ struct VoiceSettingsView: View {
 
     @ViewBuilder
     private func engineRow(_ engine: SpeechEngineKind) -> some View {
+        let availability = engine.availability(kokoroInstalled: kokoroInstaller.isInstalled)
         VStack(alignment: .leading, spacing: 2) {
             Text(engine.displayName)
-            if let unavailableReason = engine.unavailableReason {
-                Text(unavailableReason).font(.caption).foregroundStyle(.secondary)
+            if let caption = availability.caption {
+                Text(caption).font(.caption).foregroundStyle(.secondary)
             }
         }
-        .disabled(!engine.isAvailable)
+        .disabled(!availability.canSpeak)
+    }
+
+    /// Download / progress / ready / error for the Kokoro model (spec U11).
+    @ViewBuilder
+    private var kokoroInstallRow: some View {
+        switch kokoroInstaller.state {
+        case .notInstalled:
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Not downloaded")
+                    Text("A natural voice that runs on this Mac. Free, works offline.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Download (\(KokoroModelInstaller.approximateDownloadSizeText))") {
+                    kokoroInstaller.install()
+                }
+            }
+        case .downloading(let progress):
+            HStack(spacing: 10) {
+                ProgressView(value: progress.fraction)
+                Text(progress.percentText)
+                    .font(.system(.body, design: .monospaced))
+                    .frame(width: 52, alignment: .trailing)
+                Button("Cancel") {
+                    kokoroInstaller.cancelInstall()
+                }
+            }
+        case .loading:
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text("Getting the voice ready…")
+            }
+        case .ready:
+            HStack {
+                Label("Downloaded", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                Spacer()
+                Button("Remove") {
+                    kokoroInstaller.remove()
+                }
+            }
+        case .failed(let message):
+            HStack {
+                Label(message, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                Spacer()
+                Button("Try again") {
+                    kokoroInstaller.install()
+                }
+            }
+        }
     }
 
     private func openSpokenContentSettings() {

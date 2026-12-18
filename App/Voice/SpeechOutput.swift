@@ -3,9 +3,10 @@
 //  Pip
 //
 //  Coordinates speech output for CompanionManager and the Settings > Voice
-//  preview button: picks the engine selected in VoiceSettings, and falls
-//  back to the system engine if that engine is unavailable or throws, so
-//  error lines from CompanionManager.presentError are always audible.
+//  preview button: speaks with the engine selected in VoiceSettings (Kokoro
+//  once it is downloaded) and falls back to the system voice when that
+//  engine is unavailable or throws, so replies and error lines are always
+//  audible.
 //
 
 import Foundation
@@ -16,40 +17,64 @@ final class SpeechOutput {
     static let shared = SpeechOutput()
 
     private let systemEngine = SystemSpeechEngine()
-    // TODO(part 2): add a KokoroSpeechEngine here and return it from
-    // `engine(for:)` once FluidAudio is wired up and SpeechEngineKind.kokoro
-    // reports itself available.
+    private let kokoroEngine = KokoroSpeechEngine()
+    private let kokoroInstaller = KokoroModelInstaller.shared
+    /// The engine that spoke last, so isPlaying/stop follow what is audible.
+    private var activeEngine: SpeechEngine?
+    private var speakTask: Task<Void, Never>?
+    /// True from speakText until the engine has started (Kokoro may first
+    /// load its model), so callers waiting on isPlaying don't stop early.
+    private var isStartingToSpeak = false
 
-    var isPlaying: Bool { systemEngine.isPlaying }
+    var isPlaying: Bool { isStartingToSpeak || (activeEngine?.isPlaying ?? false) }
 
     func speakText(_ text: String) {
-        Task { await speak(text) }
+        speakTask?.cancel()
+        isStartingToSpeak = true
+        speakTask = Task {
+            await speak(text)
+            if !Task.isCancelled { isStartingToSpeak = false }
+        }
     }
 
     func stopPlayback() {
+        speakTask?.cancel()
+        speakTask = nil
+        isStartingToSpeak = false
         systemEngine.stop()
+        kokoroEngine.stop()
+        activeEngine = nil
     }
 
     private func speak(_ text: String) async {
         let settings = VoiceSettings.shared
-        let engine = engine(for: settings.selectedEngine)
-        engine.selectedVoiceIdentifier = settings.voiceIdentifier(for: settings.selectedEngine)
+        let engineKind = SpeechEngineDefaults.effectiveEngine(
+            selected: settings.selectedEngine, kokoroInstalled: kokoroInstaller.isInstalled)
+        let engine = engine(for: engineKind)
+        // Only one engine may be audible at a time.
+        if engine !== systemEngine { systemEngine.stop() }
+        if engine !== kokoroEngine { kokoroEngine.stop() }
+
+        engine.selectedVoiceIdentifier = settings.voiceIdentifier(for: engineKind)
         engine.speechRate = settings.speechRate
+        activeEngine = engine
 
         do {
             try await engine.speak(text)
         } catch {
-            guard engine !== systemEngine else { return }
+            guard engine !== systemEngine, !Task.isCancelled else { return }
+            kokoroEngine.stop()
             systemEngine.selectedVoiceIdentifier = settings.voiceIdentifier(for: .system)
             systemEngine.speechRate = settings.speechRate
+            activeEngine = systemEngine
             try? await systemEngine.speak(text)
         }
     }
 
     private func engine(for kind: SpeechEngineKind) -> SpeechEngine {
         switch kind {
-        case .system: return systemEngine
-        case .kokoro: return systemEngine // TODO(part 2): swap in Kokoro once installed.
+        case .kokoro: return kokoroEngine
+        case .system, .elevenLabs: return systemEngine
         }
     }
 }

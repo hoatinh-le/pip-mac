@@ -48,6 +48,16 @@ tccutil reset Accessibility io.github.hoatinh-le.pip
 
 Releases are all signed with the same project certificate ("Pip CI Signing"), so updating from one release to the next should keep permissions. (To be confirmed in M1.8.)
 
+## Kokoro, the on-device voice
+
+**What is it?** Kokoro is a small, natural-sounding voice model (Kokoro-82M, Apache-2.0) that runs on your Mac with Apple's Core ML, through the FluidAudio library. It is free, needs no key, and works offline once downloaded. Nothing about your answers is sent anywhere to speak them.
+
+**How do I get it?** Settings › Voice › **Download (≈145 MB)**. It downloads once (about a minute on a normal connection), then gets ready (the first time takes up to half a minute while macOS prepares the model). Pip then uses Kokoro by default, unless you picked another engine yourself.
+
+**Where does it live, and how do I remove it?** In `~/Library/Application Support/Pip/Models`. Settings › Voice › **Remove** deletes that folder and Pip goes back to the macOS system voice. Deleting the folder by hand does the same.
+
+**It doesn't speak / it sounds wrong.** Pip falls back to the system voice whenever Kokoro fails, so you always hear an answer. Try **Remove**, then **Download** again.
+
 ## Building from source
 
 Building on your own Mac avoids Gatekeeper entirely (locally built apps are not quarantined). See the README. To keep permissions across rebuilds, run `scripts/setup-local-signing.sh` once.
