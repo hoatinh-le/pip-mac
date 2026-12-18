@@ -69,7 +69,7 @@ final class ProviderSettings: ObservableObject {
         }
         anthropicKeyState = .testing
         do {
-            let models = try await AnthropicClient(apiKey: apiKey).listModels()
+            let models = try await AnthropicClient(apiKey: apiKey).listAnthropicModels()
             availableModels = models
             anthropicKeyState = .works
             if !models.contains(where: { $0.id == selectedModelID }),

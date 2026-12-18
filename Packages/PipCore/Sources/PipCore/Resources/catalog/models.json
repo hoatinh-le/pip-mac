@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "note": "Prices in US dollars per million tokens, checked Dec 2026; used only for the local cost estimate. 'match' is a substring of the model id; the longest match wins. Local models are free.",
+  "models": [
+    { "match": "claude-sonnet", "provider": "anthropic", "family": "Claude Sonnet", "inputUSDPerMTok": 3.0, "outputUSDPerMTok": 15.0, "vision": true, "coordinateConvention": "screenshotPixels" },
+    { "match": "claude-opus", "provider": "anthropic", "family": "Claude Opus", "inputUSDPerMTok": 5.0, "outputUSDPerMTok": 25.0, "vision": true, "coordinateConvention": "screenshotPixels" },
+    { "match": "claude-haiku", "provider": "anthropic", "family": "Claude Haiku", "inputUSDPerMTok": 1.0, "outputUSDPerMTok": 5.0, "vision": true, "coordinateConvention": "screenshotPixels" },
+    { "match": "claude", "provider": "anthropic", "family": "Claude", "inputUSDPerMTok": 3.0, "outputUSDPerMTok": 15.0, "vision": true, "coordinateConvention": "screenshotPixels" },
+    { "match": "qwen3-vl", "provider": "openAICompatible", "family": "Qwen3-VL (local)", "inputUSDPerMTok": 0, "outputUSDPerMTok": 0, "vision": true, "coordinateConvention": "normalized1000" },
+    { "match": "qwen2.5vl", "provider": "openAICompatible", "family": "Qwen2.5-VL (local)", "inputUSDPerMTok": 0, "outputUSDPerMTok": 0, "vision": true, "coordinateConvention": "screenshotPixels" },
+    { "match": "gemma3", "provider": "openAICompatible", "family": "Gemma 3 (local)", "inputUSDPerMTok": 0, "outputUSDPerMTok": 0, "vision": true, "coordinateConvention": "screenshotPixels" },
+    { "match": "llava", "provider": "openAICompatible", "family": "LLaVA (local)", "inputUSDPerMTok": 0, "outputUSDPerMTok": 0, "vision": true, "coordinateConvention": "screenshotPixels" },
+    { "match": "", "provider": "openAICompatible", "family": "Local or custom model", "inputUSDPerMTok": 0, "outputUSDPerMTok": 0, "vision": true, "coordinateConvention": "screenshotPixels" }
+  ]
+}

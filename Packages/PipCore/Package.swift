@@ -12,7 +12,7 @@ let package = Package(
     targets: [
         .target(
             name: "PipCore",
-            resources: [.copy("Resources/prompts")]
+            resources: [.copy("Resources/prompts"), .copy("Resources/catalog")]
         ),
         .testTarget(
             name: "PipCoreTests",
