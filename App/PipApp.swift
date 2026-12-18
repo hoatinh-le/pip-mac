@@ -38,6 +38,9 @@ struct PipApp: App {
 final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private var notchController: NotchController?
     private var statusItemController: StatusItemController?
+    #if DEBUG
+    private var debugUIHooks: DebugUIHooks?
+    #endif
     private let companionManager = CompanionManager()
     private var sparkleUpdaterController: SPUStandardUpdaterController?
 
@@ -56,6 +59,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         let notch = NotchController(companionManager: companionManager)
         notchController = notch
         statusItemController = StatusItemController(notchController: notch, companionManager: companionManager)
+        #if DEBUG
+        debugUIHooks = DebugUIHooks(notch: notch, companionManager: companionManager)
+        #endif
         SettingsWindowController.shared.companionManager = companionManager
         companionManager.start()
         // Auto-open the panel if the user still needs to do something:

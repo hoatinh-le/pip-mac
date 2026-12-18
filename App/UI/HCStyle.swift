@@ -28,17 +28,29 @@ enum HC {
         static let controlStroke = Color.white.opacity(0.08)
         static let controlGlyph = Color(hex: "#8E8E93")
         static let controlGlyphBright = Color(hex: "#D7D8DC")
+        /// Live capture: the filled top-left button (#2F2F2F, white glyph)
+        /// and the bare grey glyphs beside it and at the top-right.
+        static let roundButton = Color(hex: "#2F2F2F")
+        static let roundButtonGlyph = Color(hex: "#EEEEEE")
+        static let bareGlyph = Color(hex: "#878787")
+        /// Status capsule at the bottom ("Back in 6h 50m"): #1C1C1C, no stroke.
+        static let statusPill = Color(hex: "#1C1C1C")
         /// Greeting and subtitle on black.
         static let greeting = Color(hex: "#EDEDED")
-        static let subtitle = Color(hex: "#B4B4B4")
+        static let subtitle = Color(hex: "#C7C7C7")
         /// Pale-blue primary capsule ("Upgrade" in the reference).
-        static let primaryTop = Color(hex: "#DCE6FF")
-        static let primaryBottom = Color(hex: "#A9C1F5")
-        static let primaryStroke = Color(hex: "#7C8CF0")
+        /// Pixel-sampled from the live still: a strong top-to-bottom gradient,
+        /// a dark indigo rim and a light inner rim at the bottom (gloss).
+        static let primaryTop = Color(hex: "#E3ECFB")
+        static let primaryBottom = Color(hex: "#8FB0D8")
+        static let primaryStroke = Color(hex: "#3D36A6")
+        static let primaryStrokeBottom = Color(hex: "#201892")
         static let primaryText = Color(hex: "#111522")
         /// Mint capsule (bottom-left action).
-        static let mintTop = Color(hex: "#E6F6E5")
-        static let mintBottom = Color(hex: "#C3E5C0")
+        static let mintTop = Color(hex: "#EAF8EB")
+        static let mintBottom = Color(hex: "#B8D4C3")
+        static let mintStroke = Color(hex: "#A5A5A5")
+        static let mintStrokeBottom = Color(hex: "#5F6B60")
         static let mintText = Color(hex: "#111111")
         /// Dark capsule (bottom-right action).
         static let darkPill = Color(hex: "#1B1B1B")
@@ -87,7 +99,7 @@ enum HC {
     enum Fonts {
         static let greeting = Font.system(size: 17, weight: .bold)
         static let subtitle = Font.system(size: 11.5, weight: .semibold)
-        static let primaryPill = Font.system(size: 12, weight: .medium)
+        static let primaryPill = Font.system(size: 12, weight: .bold)
         static let pill = Font.system(size: 12, weight: .semibold)
         static let creamHeader = Font.system(size: 8.5, weight: .bold)
         static let creamHeadline = Font.system(size: 14.5, weight: .bold)
@@ -219,20 +231,77 @@ struct HCPrimaryCapsuleStyle: ButtonStyle {
                 Capsule(style: .continuous)
                     .fill(LinearGradient(colors: [HC.Colors.primaryTop, HC.Colors.primaryBottom], startPoint: .top, endPoint: .bottom))
             )
-            .overlay(Capsule(style: .continuous).stroke(HC.Colors.primaryStroke.opacity(0.8), lineWidth: 1))
-            .shadow(color: HC.Colors.primaryStroke.opacity(0.25), radius: 2)
+            .modifier(HCGloss(rimTop: HC.Colors.primaryStroke, rimBottom: HC.Colors.primaryStrokeBottom))
             .brightness(configuration.isPressed ? -0.06 : 0)
             .contentShape(Capsule())
             .pointerCursor()
     }
 }
 
-/// The round-ended gear button at the top-right.
+/// The gear at the top-right: a bare grey glyph, no button chrome (live capture).
 struct HCGearButton: View {
     let action: () -> Void
 
     var body: some View {
-        HCIconCapsule(items: [.init(systemImage: "gearshape.fill", help: "Settings", action: action)], itemWidth: 36.5)
+        HCBareIconButton(systemImage: "gearshape.fill", help: "Settings", action: action)
+    }
+}
+
+/// A filled #2F2F2F capsule with a white glyph (top-left in the reference),
+/// 33.5 x 23.5 pt.
+struct HCRoundIconButton: View {
+    let systemImage: String
+    let help: String
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(HC.Colors.roundButtonGlyph)
+                .frame(width: 33.5, height: 23.5)
+                .background(Capsule(style: .continuous).fill(HC.Colors.roundButton.opacity(isHovered ? 1 : 0.92)))
+                .brightness(isHovered ? 0.04 : 0)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(HCPressStyle())
+        .help(help)
+        .accessibilityLabel(help)
+        .onHover { hovering in withAnimation(PipMotion.hover) { isHovered = hovering } }
+        .pointerCursor()
+    }
+}
+
+/// A bare grey glyph that brightens on hover (no background), 24 x 23.5 pt hit area.
+struct HCBareIconButton: View {
+    let systemImage: String
+    let help: String
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(isHovered ? HC.Colors.controlGlyphBright : HC.Colors.bareGlyph)
+                .frame(width: 24, height: 23.5)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(HCPressStyle())
+        .help(help)
+        .accessibilityLabel(help)
+        .onHover { hovering in withAnimation(PipMotion.hover) { isHovered = hovering } }
+        .pointerCursor()
+    }
+}
+
+/// Press feedback without layout shift: dims slightly while held.
+struct HCPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
 
@@ -256,9 +325,35 @@ struct HCPillStyle: ButtonStyle {
                         : AnyShapeStyle(HC.Colors.darkPill)
                 )
             )
-            .shadow(color: .black.opacity(0.10), radius: 3, x: 0, y: 2)
+            .modifier(HCGloss(rimTop: kind == .mint ? HC.Colors.mintStroke : .white.opacity(0.06),
+                              rimBottom: kind == .mint ? HC.Colors.mintStrokeBottom : .white.opacity(0.03),
+                              highlight: kind == .mint ? 0.35 : 0))
             .brightness(configuration.isPressed ? -0.06 : 0)
             .contentShape(Capsule())
             .pointerCursor()
+    }
+}
+
+
+/// The glossy capsule finish sampled from the reference: a 1 pt rim that
+/// darkens toward the bottom, plus a faint light rim just inside the bottom
+/// edge, so the capsule reads as a lit, slightly convex button.
+struct HCGloss: ViewModifier {
+    var rimTop: Color
+    var rimBottom: Color
+    var highlight: Double = 0.4
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(
+                Capsule(style: .continuous)
+                    .inset(by: 1)
+                    .stroke(LinearGradient(colors: [.white.opacity(0), .white.opacity(highlight)],
+                                           startPoint: UnitPoint(x: 0.5, y: 0.55), endPoint: .bottom), lineWidth: 1)
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .stroke(LinearGradient(colors: [rimTop, rimBottom], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+            )
     }
 }

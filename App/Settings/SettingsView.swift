@@ -291,6 +291,10 @@ struct GeneralSettingsView: View {
                 }
             }
 
+            SettingsSection("Pointing") {
+                PointingSettingsView(settings: PointingSettings.shared)
+            }
+
             SettingsSection("Updates") {
                 SettingsRow(title: "App updates", caption: "You're on version \(AppVersion.displayString).") {
                     Button("Release notes") {

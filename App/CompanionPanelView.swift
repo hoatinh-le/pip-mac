@@ -47,7 +47,7 @@ struct CompanionPanelView: View {
                 topBar
                 greeting.padding(.top, 15.5)
                 creamCard.padding(.top, 25.5)
-                bottomPills.padding(.top, 11)
+                bottomPills.padding(.top, 16.5)
                 Spacer(minLength: 0)
             }
         }
@@ -58,13 +58,16 @@ struct CompanionPanelView: View {
 
     private var topBar: some View {
         HStack(spacing: 0) {
-            HCIconCapsule(items: [
-                .init(systemImage: companionManager.isClickyCursorEnabled ? "cursorarrow.rays" : "cursorarrow",
-                      help: companionManager.isClickyCursorEnabled ? "Hide Pip's cursor" : "Show Pip's cursor") {
-                    companionManager.setClickyCursorEnabled(!companionManager.isClickyCursorEnabled)
-                },
-                .init(systemImage: "power", help: "Quit Pip") { NSApp.terminate(nil) },
-            ])
+            // Live capture: a filled capsule button at x 22, then a bare grey glyph.
+            HCRoundIconButton(
+                systemImage: companionManager.isClickyCursorEnabled ? "cursorarrow.rays" : "cursorarrow",
+                help: companionManager.isClickyCursorEnabled ? "Hide Pip's cursor" : "Show Pip's cursor"
+            ) {
+                companionManager.setClickyCursorEnabled(!companionManager.isClickyCursorEnabled)
+            }
+            .padding(.leading, 1.5)
+            HCBareIconButton(systemImage: "power", help: "Quit Pip") { NSApp.terminate(nil) }
+                .padding(.leading, 7)
 
             Spacer()
 
@@ -73,12 +76,13 @@ struct CompanionPanelView: View {
             }
             .buttonStyle(HCPrimaryCapsuleStyle())
             .help("Provider and model")
-            .padding(.trailing, 6.5)
+            .padding(.trailing, 25.5)
 
             HCGearButton { SettingsWindowController.shared.show() }
         }
-        .padding(.horizontal, HC.Metrics.homeSideInset)
-        .padding(.top, 6)
+        .padding(.leading, HC.Metrics.homeSideInset)
+        .padding(.trailing, 26)
+        .padding(.top, 8)
         .frame(height: 33.5, alignment: .top)
     }
 
@@ -306,7 +310,10 @@ struct CompanionPanelView: View {
         .background(Color(hex: "#F7F7F7"))
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color(hex: "#D8D8D8"), lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.08), radius: 2, x: 0, y: 1)
+        // Live still: the front card casts a soft shadow ~15 pt onto the cream
+        // (45 levels darker 3 pt below its edge).
+        .shadow(color: .black.opacity(0.07), radius: 1, x: 0, y: 1)
+        .shadow(color: .black.opacity(0.30), radius: 6, x: 0, y: 4)
     }
 
     private var cursorPicker: some View {
@@ -504,8 +511,7 @@ struct CompanionPanelView: View {
         }
         .font(HC.Fonts.pill)
         .padding(.horizontal, 12)
-        .frame(height: 32.5)
-        .background(Capsule(style: .continuous).fill(Color(hex: "#222222")))
-        .overlay(Capsule(style: .continuous).stroke(Color(hex: "#3A3A3A"), lineWidth: 1))
+        .frame(height: 28)
+        .background(Capsule(style: .continuous).fill(HC.Colors.statusPill))
     }
 }

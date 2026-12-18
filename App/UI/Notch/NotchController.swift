@@ -66,6 +66,15 @@ final class NotchController {
         refreshFullScreenState()
     }
 
+    /// DEBUG only (App/UI/DebugUIHooks.swift): shows an island state without
+    /// the microphone, for live visual checks. nil follows the voice state.
+    var debugIslandOverride: NotchIslandState? {
+        didSet {
+            model.islandState = debugIslandOverride ?? Self.islandState(for: companionManager.voiceState)
+            if model.islandState == .listening { model.level = 0.7 }
+        }
+    }
+
     // MARK: - Open / close
 
     var isOpen: Bool { model.isOpen }
@@ -185,7 +194,7 @@ final class NotchController {
             .receive(on: RunLoop.main)
             .sink { [weak self] state in
                 guard let self else { return }
-                self.model.islandState = Self.islandState(for: state)
+                self.model.islandState = self.debugIslandOverride ?? Self.islandState(for: state)
                 if state != .idle { self.refreshFullScreenState() }
                 self.updateMouseState(at: NSEvent.mouseLocation)
             }
