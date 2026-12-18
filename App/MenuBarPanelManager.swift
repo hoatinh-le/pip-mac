@@ -116,7 +116,14 @@ final class MenuBarPanelManager: NSObject {
         }
     }
 
+    /// ⌥-click opens the Debug menu (M2.8).
+    private lazy var debugMenu = DebugMenu(companionManager: companionManager)
+
     @objc private func statusItemClicked() {
+        if NSEvent.modifierFlags.contains(.option), let button = statusItem?.button {
+            debugMenu.makeMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+            return
+        }
         if let panel, panel.isVisible {
             hidePanel()
         } else {
