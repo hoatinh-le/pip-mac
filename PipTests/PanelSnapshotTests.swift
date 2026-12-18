@@ -106,4 +106,11 @@ struct PanelSnapshotTests {
         try SnapshotRendering.writePNG(view, size: CGSize(width: 360, height: 220),
                                        to: URL(fileURLWithPath: snapshotDirectory).appendingPathComponent("ui-buddy.png"))
     }
+    @Test func buddyGlowFollowsTheSpec() {
+        #expect(BuddyGlow.radius(flightScale: 1, speakingPhase: 0) == 8)
+        #expect(BuddyGlow.radius(flightScale: 1, speakingPhase: 1) == 12)
+        #expect(BuddyGlow.radius(flightScale: 1, speakingPhase: 3) == 12)
+        #expect(BuddyGlow.glintDuration == 0.12)
+        #expect(BuddyGlow.glintPeakScale == 1.15)
+    }
 }
