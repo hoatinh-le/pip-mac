@@ -32,7 +32,7 @@ final class MenuBarPanelManager: NSObject {
     private var dismissPanelObserver: NSObjectProtocol?
 
     private let companionManager: CompanionManager
-    private let panelWidth: CGFloat = 320
+    private let panelWidth: CGFloat = PipLayout.panelWidth
     private let panelHeight: CGFloat = 380
 
     init(companionManager: CompanionManager) {
