@@ -26,6 +26,9 @@ jobs:
       - name: No-telemetry check
         run: scripts/check-no-telemetry.sh
 
+      - name: Screen capture lives in one file
+        run: scripts/check-screencapturekit.sh
+
       - name: Select Xcode 26
         run: scripts/ci-select-xcode.sh
 

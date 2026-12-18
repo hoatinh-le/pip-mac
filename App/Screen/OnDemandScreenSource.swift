@@ -1,33 +1,43 @@
 //
-//  CompanionScreenCaptureUtility.swift
+//  OnDemandScreenSource.swift
 //  Pip
 //
-//  Standalone screenshot capture for the companion voice flow.
-//  Decoupled from the legacy ScreenshotManager so the companion mode
-//  can capture screenshots independently without session state.
+//  The ScreenSource used today (M2.2): one ScreenCaptureKit screenshot of
+//  every display per question, Pip's own windows excluded, 1280 px, JPEG
+//  0.8. This is the ONLY file allowed to import ScreenCaptureKit
+//  (scripts/check-screencapturekit.sh, run in CI), so every screen access
+//  goes through one reviewed place.
 //
 
 import AppKit
+import PipCore
 import ScreenCaptureKit
 
-struct CompanionScreenCapture {
-    let imageData: Data
-    let label: String
-    let isCursorScreen: Bool
-    let displayWidthInPoints: Int
-    let displayHeightInPoints: Int
-    let displayFrame: CGRect
-    let screenshotWidthInPixels: Int
-    let screenshotHeightInPixels: Int
-}
+struct OnDemandScreenSource: ScreenSource {
 
-@MainActor
-enum CompanionScreenCaptureUtility {
+    func captureFrames(_ request: FrameRequest) async throws -> [ScreenFrame] {
+        try await Self.captureAllScreensAsJPEG(request)
+    }
+
+    /// The one-time "allow screen content" check during onboarding: a tiny
+    /// capture of the first display. True when real pixels came back.
+    static func probeScreenContentAccess() async throws -> Bool {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        guard let display = content.displays.first else { return false }
+        let filter = SCContentFilter(display: display, excludingWindows: [])
+        let config = SCStreamConfiguration()
+        config.width = 320
+        config.height = 240
+        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        print("🔑 Screen content capture result — width: \(image.width), height: \(image.height)")
+        return image.width > 0 && image.height > 0
+    }
 
     /// Captures all connected displays as JPEG data, labeling each with
     /// whether the user's cursor is on that screen. This gives the AI
     /// full context across multiple monitors.
-    static func captureAllScreensAsJPEG() async throws -> [CompanionScreenCapture] {
+    @MainActor
+    private static func captureAllScreensAsJPEG(_ request: FrameRequest) async throws -> [ScreenFrame] {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
 
         guard !content.displays.isEmpty else {
@@ -67,7 +77,7 @@ enum CompanionScreenCaptureUtility {
             return false
         }
 
-        var capturedScreens: [CompanionScreenCapture] = []
+        var capturedScreens: [ScreenFrame] = []
 
         for (displayIndex, display) in sortedDisplays.enumerated() {
             // Use NSScreen.frame (AppKit coordinates, bottom-left origin) so
@@ -81,15 +91,9 @@ enum CompanionScreenCaptureUtility {
             let filter = SCContentFilter(display: display, excludingWindows: ownAppWindows)
 
             let configuration = SCStreamConfiguration()
-            let maxDimension = 1280
-            let aspectRatio = CGFloat(display.width) / CGFloat(display.height)
-            if display.width >= display.height {
-                configuration.width = maxDimension
-                configuration.height = Int(CGFloat(maxDimension) / aspectRatio)
-            } else {
-                configuration.height = maxDimension
-                configuration.width = Int(CGFloat(maxDimension) * aspectRatio)
-            }
+            let pixelSize = request.pixelSize(displayWidth: display.width, displayHeight: display.height)
+            configuration.width = pixelSize.width
+            configuration.height = pixelSize.height
 
             let cgImage = try await SCScreenshotManager.captureImage(
                 contentFilter: filter,
@@ -97,7 +101,7 @@ enum CompanionScreenCaptureUtility {
             )
 
             guard let jpegData = NSBitmapImageRep(cgImage: cgImage)
-                    .representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else {
+                    .representation(using: .jpeg, properties: [.compressionFactor: request.jpegQuality]) else {
                 continue
             }
 
@@ -110,7 +114,7 @@ enum CompanionScreenCaptureUtility {
                 screenLabel = "screen \(displayIndex + 1) of \(sortedDisplays.count) — secondary screen"
             }
 
-            capturedScreens.append(CompanionScreenCapture(
+            capturedScreens.append(ScreenFrame(
                 imageData: jpegData,
                 label: screenLabel,
                 isCursorScreen: isCursorScreen,

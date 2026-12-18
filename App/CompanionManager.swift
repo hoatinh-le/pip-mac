@@ -11,7 +11,6 @@ import AVFoundation
 import Combine
 import Foundation
 import PipCore
-import ScreenCaptureKit
 import SwiftUI
 
 enum CompanionVoiceState {
@@ -68,6 +67,12 @@ final class CompanionManager: ObservableObject {
 
     /// Conversation history so Claude remembers prior exchanges within a session.
     /// Each entry is the user's transcript and Claude's response.
+    /// Screen frames start on key-down (M2.2), so they are ready with the transcript.
+    private let keyDownCapture = KeyDownCapture(source: OnDemandScreenSource())
+    /// Bumped each time Pip takes a screenshot; the buddy plays its capture
+    /// glint (scale 1.0 → 1.15 → 1.0, 120 ms) when this changes.
+    @Published private(set) var captureFlashCount = 0
+
     private var conversationHistory: [(userTranscript: String, assistantResponse: String)] = []
 
     /// The currently running AI response task, if any. Cancelled when the user
@@ -230,20 +235,8 @@ final class CompanionManager: ObservableObject {
         isRequestingScreenContent = true
         Task {
             do {
-                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-                guard let display = content.displays.first else {
-                    await MainActor.run { isRequestingScreenContent = false }
-                    return
-                }
-                let filter = SCContentFilter(display: display, excludingWindows: [])
-                let config = SCStreamConfiguration()
-                config.width = 320
-                config.height = 240
-                let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-                // Verify the capture actually returned real content — a 0x0 or
-                // fully-empty image means the user denied the prompt.
-                let didCapture = image.width > 0 && image.height > 0
-                print("🔑 Screen content capture result — width: \(image.width), height: \(image.height), didCapture: \(didCapture)")
+                // A 0x0 or empty capture means the user denied the prompt.
+                let didCapture = try await OnDemandScreenSource.probeScreenContentAccess()
                 await MainActor.run {
                     isRequestingScreenContent = false
                     guard didCapture else { return }
@@ -406,6 +399,11 @@ final class CompanionManager: ObservableObject {
     
 
 
+            // Look at the screen now, while the user talks (M2.2).
+            let keyDownCapture = keyDownCapture
+            Task { await keyDownCapture.keyDown() }
+            captureFlashCount += 1
+
             pendingKeyboardShortcutStartTask?.cancel()
             pendingKeyboardShortcutStartTask = Task {
                 await buddyDictationManager.startPushToTalkFromKeyboardShortcut(
@@ -452,7 +450,9 @@ final class CompanionManager: ObservableObject {
 
             do {
                 // Capture all connected screens so the AI has full context
-                let screenCaptures = try await CompanionScreenCaptureUtility.captureAllScreensAsJPEG()
+                // Usually the frames taken on key-down; re-captured if the key
+                // was held for more than 10 s.
+                let screenCaptures = try await keyDownCapture.framesForQuestion()
 
                 guard !Task.isCancelled else { return }
 
@@ -504,7 +504,7 @@ final class CompanionManager: ObservableObject {
 
                 // Pick the screen capture matching Claude's screen number,
                 // falling back to the cursor screen if not specified.
-                let targetScreenCapture: CompanionScreenCapture? = {
+                let targetScreenCapture: ScreenFrame? = {
                     if let screenNumber = parseResult.screenNumber,
                        screenNumber >= 1 && screenNumber <= screenCaptures.count {
                         return screenCaptures[screenNumber - 1]
