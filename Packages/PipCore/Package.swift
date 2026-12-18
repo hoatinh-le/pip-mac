@@ -10,7 +10,10 @@ let package = Package(
         .library(name: "PipCore", targets: ["PipCore"]),
     ],
     targets: [
-        .target(name: "PipCore"),
+        .target(
+            name: "PipCore",
+            resources: [.copy("Resources/prompts")]
+        ),
         .testTarget(
             name: "PipCoreTests",
             dependencies: ["PipCore"],
