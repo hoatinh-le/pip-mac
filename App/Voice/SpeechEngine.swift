@@ -26,7 +26,9 @@ protocol SpeechEngine: AnyObject {
     /// Queues `text` after whatever is playing or queued, without
     /// interrupting it (M2.5: an answer is spoken sentence by sentence while
     /// it streams in). Returns once its audio is ready to play.
-    func enqueue(_ text: String) async throws
+    /// onStart runs on the main actor when this text actually starts playing
+    /// (M3.3: the buddy points as the sentence is said).
+    func enqueue(_ text: String, onStart: @escaping @MainActor () -> Void) async throws
 
     /// Stops any current playback immediately.
     func stop()

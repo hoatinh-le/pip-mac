@@ -41,6 +41,8 @@ final class KokoroSpeechEngine: SpeechEngine {
 
     /// Sentences being rendered by enqueue (M2.5).
     private var enqueuedSynthesisCount = 0
+    /// (buffers that must finish first, callback) for queued sentences (M3.3).
+    private var pendingStartCallbacks: [(afterBuffers: Int, onStart: @MainActor () -> Void)] = []
 
     var isPlaying: Bool { isSynthesizing || enqueuedSynthesisCount > 0 || finishedBufferCount < scheduledBufferCount }
 
@@ -92,7 +94,7 @@ final class KokoroSpeechEngine: SpeechEngine {
     /// Renders `text` and schedules it after the audio already queued; the
     /// player node plays scheduled buffers back to back. Callers enqueue one
     /// sentence at a time, so the next one renders while this one plays.
-    func enqueue(_ text: String) async throws {
+    func enqueue(_ text: String, onStart: @escaping @MainActor () -> Void) async throws {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty else { return }
         guard let audioFormat else { throw KokoroSpeechError.audioFormatUnavailable }
@@ -109,6 +111,15 @@ final class KokoroSpeechEngine: SpeechEngine {
         for piece in SpeechChunker.chunks(of: trimmedText) {
             for try await chunk in manager.synthesizeStreaming(text: piece, voice: voice, speed: speed) {
                 guard generation == playbackGeneration, !Task.isCancelled else { throw CancellationError() }
+                if !scheduledAnything {
+                    // This sentence starts when every buffer before it has played.
+                    let buffersBefore = scheduledBufferCount
+                    if finishedBufferCount >= buffersBefore {
+                        onStart()
+                    } else {
+                        pendingStartCallbacks.append((buffersBefore, onStart))
+                    }
+                }
                 schedule(samples: chunk.samples, format: audioFormat, generation: generation)
                 scheduledAnything = true
             }
@@ -119,6 +130,7 @@ final class KokoroSpeechEngine: SpeechEngine {
     func stop() {
         playbackGeneration += 1
         enqueuedSynthesisCount = 0
+        pendingStartCallbacks.removeAll()
         synthesisTask?.cancel()
         synthesisTask = nil
         isSynthesizing = false
@@ -154,6 +166,10 @@ final class KokoroSpeechEngine: SpeechEngine {
             Task { @MainActor in
                 guard let self, generation == self.playbackGeneration else { return }
                 self.finishedBufferCount += 1
+                let finished = self.finishedBufferCount
+                let due = self.pendingStartCallbacks.filter { $0.afterBuffers <= finished }
+                self.pendingStartCallbacks.removeAll { $0.afterBuffers <= finished }
+                due.forEach { $0.onStart() }
             }
         }
         if !playerNode.isPlaying { playerNode.play() }

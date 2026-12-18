@@ -16,6 +16,8 @@ import PipCore
 final class SystemSpeechEngine: NSObject, SpeechEngine {
     private let synthesizer = AVSpeechSynthesizer()
     private var startContinuation: CheckedContinuation<Void, Error>?
+    /// Start callbacks for queued utterances, fired by didStart.
+    private var utteranceStartCallbacks: [ObjectIdentifier: @MainActor () -> Void] = [:]
 
     var selectedVoiceIdentifier: String?
     var speechRate: Double = 1.0
@@ -48,14 +50,16 @@ final class SystemSpeechEngine: NSObject, SpeechEngine {
     }
 
     /// AVSpeechSynthesizer queues utterances itself, back to back.
-    func enqueue(_ text: String) async throws {
+    func enqueue(_ text: String, onStart: @escaping @MainActor () -> Void) async throws {
         let utterance = AVSpeechUtterance(string: text)
+        utteranceStartCallbacks[ObjectIdentifier(utterance)] = onStart
         utterance.voice = resolvedVoice()
         utterance.rate = Float(SpeechRateMapping.utteranceRate(forSpeed: speechRate))
         synthesizer.speak(utterance)
     }
 
     func stop() {
+        utteranceStartCallbacks.removeAll()
         synthesizer.stopSpeaking(at: .immediate)
     }
 
@@ -106,7 +110,9 @@ final class SystemSpeechEngine: NSObject, SpeechEngine {
 
 extension SystemSpeechEngine: AVSpeechSynthesizerDelegate {
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
+        let utteranceID = ObjectIdentifier(utterance)
         Task { @MainActor in
+            utteranceStartCallbacks.removeValue(forKey: utteranceID)?()
             startContinuation?.resume()
             startContinuation = nil
         }
