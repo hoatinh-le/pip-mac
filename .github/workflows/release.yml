@@ -59,10 +59,14 @@ jobs:
           set -o pipefail
           command -v xcbeautify >/dev/null || brew install xcbeautify
           VERSION="${GITHUB_REF_NAME#v}"
+          # The identity goes into Config/Local.xcconfig (read by Pip's own targets
+          # only). A command-line CODE_SIGN_IDENTITY would also apply to the
+          # SwiftPM resource bundle PipCore_PipCore, which then demands a team.
+          echo "CODE_SIGN_IDENTITY = $SIGN_IDENTITY" > Config/Local.xcconfig
           xcodebuild -project Pip.xcodeproj -scheme Pip -configuration Release \
             -destination 'generic/platform=macOS' -archivePath build/Pip.xcarchive \
             ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
-            CODE_SIGN_IDENTITY="$SIGN_IDENTITY" OTHER_CODE_SIGN_FLAGS="--timestamp=none" \
+            OTHER_CODE_SIGN_FLAGS="--timestamp=none" \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             archive | xcbeautify --renderer github-actions
           mkdir -p dist
