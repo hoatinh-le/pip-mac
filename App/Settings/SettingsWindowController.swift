@@ -75,6 +75,12 @@ final class SettingsWindowController {
         )
         window.title = "Pip Settings"
         window.isReleasedWhenClosed = false
+        // Dark, HeyClicky-style window (docs/ui-spec.md §2.6): the content
+        // runs under a transparent title bar on #101211.
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.backgroundColor = NSColor(DS.Colors.background)
+        window.titlebarAppearsTransparent = true
+        window.styleMask.insert(.fullSizeContentView)
         window.contentView = NSHostingView(rootView: SettingsView(
             navigation: navigation,
             providerSettings: ProviderSettings.shared,
