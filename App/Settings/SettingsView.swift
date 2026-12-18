@@ -588,10 +588,16 @@ private struct EngineCard: View {
     private var kokoroStatus: some View {
         switch kokoroInstaller.state {
         case .notInstalled:
-            Button("Download (\(KokoroModelInstaller.approximateDownloadSizeText))") {
-                kokoroInstaller.install()
+            HStack(spacing: 6) {
+                Button("Download") {
+                    kokoroInstaller.install()
+                }
+                .buttonStyle(PrimaryPillButtonStyle(height: 24))
+                Text(KokoroModelInstaller.approximateDownloadSizeText)
+                    .font(PipType.caption)
+                    .foregroundColor(DS.Colors.textTertiary)
+                    .fixedSize()
             }
-            .buttonStyle(PrimaryPillButtonStyle(height: 24))
         case .downloading(let progress):
             HStack(spacing: 6) {
                 ProgressBar(fraction: progress.fraction)
