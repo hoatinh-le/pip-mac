@@ -23,9 +23,16 @@ extension Notification.Name {
 }
 
 /// A non-activating panel that can still take keyboard focus (Esc, text).
-private final class NotchWindow: NSPanel {
+final class NotchWindow: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    /// AppKit moves windows that overlap the menu bar down below it. The
+    /// home must sit over the notch, flush with the top of the screen, so
+    /// keep the frame exactly as asked.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
+    }
 }
 
 @MainActor
@@ -92,23 +99,7 @@ final class NotchController {
     // MARK: - Window
 
     private func makeWindow() {
-        let panel = NotchWindow(
-            contentRect: model.geometry.windowRect,
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        // Above the menu bar so the home can hang from the top edge.
-        panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
-        panel.isFloatingPanel = true
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.hidesOnDeactivate = false
-        panel.isExcludedFromWindowsMenu = true
-        panel.isMovable = false
-        panel.ignoresMouseEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        let panel = Self.makePanel(frame: model.geometry.windowRect)
         panel.appearance = NSAppearance(named: .darkAqua)
 
         let hostingView = NSHostingView(rootView: NotchShellView(model: model, companionManager: companionManager))
@@ -119,6 +110,31 @@ final class NotchController {
         panel.setFrame(model.geometry.windowRect, display: true)
         panel.orderFrontRegardless()
         window = panel
+    }
+
+    /// Above the menu bar, on every Space, click-through until the cursor is
+    /// over the shape. Its frame is kept exactly as asked (flush with the top).
+    static let windowLevel = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
+
+    static func makePanel(frame: CGRect) -> NotchWindow {
+        let panel = NotchWindow(
+            contentRect: frame,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.hidesOnDeactivate = false
+        panel.isExcludedFromWindowsMenu = true
+        panel.isMovable = false
+        panel.ignoresMouseEvents = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        // Set last: isFloatingPanel or style changes reset the level to
+        // .floating, and AppKit then pushes the window below the menu bar.
+        panel.level = windowLevel
+        return panel
     }
 
     private func relayout() {
