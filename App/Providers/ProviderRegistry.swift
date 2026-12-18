@@ -26,17 +26,47 @@ final class ProviderRegistry {
     }
 
     private let providerSettings: ProviderSettings
+    private let localProviderSettings: LocalProviderSettings
     private let catalog: ModelCatalog
 
-    init(providerSettings: ProviderSettings = .shared, catalog: ModelCatalog = .bundled) {
+    init(
+        providerSettings: ProviderSettings = .shared,
+        localProviderSettings: LocalProviderSettings = .shared,
+        catalog: ModelCatalog = .bundled
+    ) {
         self.providerSettings = providerSettings
+        self.localProviderSettings = localProviderSettings
         self.catalog = catalog
+    }
+
+    /// True when the next question can be answered: the local model is on and
+    /// configured, or an Anthropic key is saved.
+    var canAnswer: Bool {
+        if localProviderSettings.useLocalProvider { return localProviderSettings.isConfigured }
+        return providerSettings.anthropicKeyForRequest != nil
+    }
+
+    /// What the panel shows for the active provider, e.g. "Local · qwen3-vl:8b".
+    var activeDescription: String {
+        if localProviderSettings.useLocalProvider {
+            return "Local · " + (localProviderSettings.selectedModelID.isEmpty ? "no model" : localProviderSettings.selectedModelID)
+        }
+        return "Anthropic · " + providerSettings.selectedModelDisplayName
     }
 
     /// The provider and model for the next question. Throws PipError.missingKey
     /// when the chosen provider cannot be used yet.
     func activeChat() throws -> ActiveChat {
-        // Anthropic with the user's key (BYOK). The local provider joins in M2.3.
+        if localProviderSettings.useLocalProvider {
+            guard localProviderSettings.isConfigured else { throw PipError.localModelMissing }
+            let modelID = localProviderSettings.selectedModelID
+            return ActiveChat(
+                provider: localProviderSettings.makeClient(),
+                modelID: modelID,
+                capabilities: catalog.capabilities(provider: .openAICompatible, modelID: modelID)
+            )
+        }
+        // Anthropic with the user's key (BYOK).
         guard let anthropicAPIKey = providerSettings.anthropicKeyForRequest else {
             throw PipError.missingKey
         }
