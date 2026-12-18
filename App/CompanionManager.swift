@@ -82,7 +82,13 @@ final class CompanionManager: ObservableObject {
         let location: CGPoint
         let displayFrame: CGRect
         let label: String?
+        /// The control it snapped to (M3.4), AppKit global; nil when not snapped.
+        var snappedFrame: CGRect? = nil
+        /// The real accessibility element, kept for a later "press it" (M9).
+        var snappedElement: AXElementReference? = nil
     }
+    /// The control the buddy snapped to; the overlay outlines it for 0.6 s.
+    @Published private(set) var snappedElementFrame: CGRect?
     /// Releases each [POINT] when its sentence starts playing.
     private var pointScheduler = PointScheduler<BuddyTarget>()
     private var pointPumpTask: Task<Void, Never>?
@@ -190,6 +196,7 @@ final class CompanionManager: ObservableObject {
         detectedElementScreenLocation = nil
         detectedElementDisplayFrame = nil
         detectedElementBubbleText = nil
+        snappedElementFrame = nil
     }
 
     func stop() {
@@ -507,9 +514,18 @@ final class CompanionManager: ObservableObject {
                         guard let mapped = CoordinateMapper.map(x: x, y: y, convention: coordinateConvention, screenNumber: tag.screenNumber, displays: displays)
                             ?? CoordinateMapper.map(x: x, y: y, convention: coordinateConvention, screenNumber: nil, displays: displays) else { return }
                         print("🎯 Point for sentence \(sentenceIndex): (\(Int(x)), \(Int(y))) → \"\(tag.label ?? "element")\"")
-                        self.pointScheduler.add(
-                            BuddyTarget(location: CGPoint(x: mapped.x, y: mapped.y), displayFrame: displayFrames[mapped.displayIndex], label: tag.label),
-                            sentenceIndex: sentenceIndex)
+                        var target = BuddyTarget(location: CGPoint(x: mapped.x, y: mapped.y), displayFrame: displayFrames[mapped.displayIndex], label: tag.label)
+                        // Land on the real control, not 20 pt beside it (M3.4).
+                        let inspection = AXInspector.inspect(aroundAppKitPoint: target.location)
+                        if let snap = Snapper.snap(x: mapped.x, y: mapped.y, modelLabel: tag.label, candidates: inspection.candidates) {
+                            let frame = snap.candidate.frame
+                            target = BuddyTarget(
+                                location: CGPoint(x: snap.x, y: snap.y), displayFrame: target.displayFrame, label: tag.label,
+                                snappedFrame: CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height),
+                                snappedElement: AXElementReference(element: inspection.elements[snap.candidate.elementIndex]))
+                            print("🧲 Snapped to \"\(snap.candidate.label)\" (\(snap.candidate.role), score \(String(format: "%.2f", snap.score)))")
+                        }
+                        self.pointScheduler.add(target, sentenceIndex: sentenceIndex)
                     }
                 )
                 let fullResponseText = try await activeChat.provider.streamReply(
@@ -613,6 +629,7 @@ final class CompanionManager: ObservableObject {
         // The spinner hides the triangle; make sure it is visible to fly.
         if voiceState == .processing { voiceState = .idle }
         detectedElementBubbleText = target.label
+        snappedElementFrame = target.snappedFrame
         detectedElementDisplayFrame = target.displayFrame
         detectedElementScreenLocation = target.location
     }
