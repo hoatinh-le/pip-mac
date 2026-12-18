@@ -13,6 +13,8 @@ Pip is an open-source, bring-your-own-key (BYOK) fork of [farzaa/clicky](https:/
 
 **PipCore** (`Packages/PipCore`, pure Swift, tested on macOS + Linux with `swift test --package-path Packages/PipCore`): PointTagParser, KeyMask, KeyState, PipError, AnthropicAPI/AnthropicClient, SSEParser, PromptBuilder, SpeechEngineKind/SpeechRateMapping/VoiceRanking (Voice). Prompts are Markdown files in `Packages/PipCore/Sources/PipCore/Resources/prompts/` (see `prompts/README.md`).
 
+**Design system (HeyClicky look, step 1):** the spec is `docs/ui-spec.md`. Pip's tokens and small components live in `App/DesignSystem+Pip.swift` (colours such as `DS.Colors.notch`, `card`, `pillWhite`, island colours; `DS.Colors.buddy` = the user's cursor colour; `PipType`, `PipRadius`, `PipLayout`; `PrimaryPillButtonStyle`, `SecondaryPillButtonStyle`, `KeycapChip`, `CloseCircleButton`, `StatusDot`, `SectionLabel`, `SpeedPills`, `ReplyCard`). The buddy colour is stored as hex under `BuddyPalette.storageKey` (PipCore `BuddyPalette`). The panel (`CompanionPanelView`) is 440 pt, black, Home/Settings tabs. `PipTests/PanelSnapshotTests` renders it to `$PIP_SNAPSHOT_DIR/ui-panel.png` for review (run with `TEST_RUNNER_PIP_SNAPSHOT_DIR=/tmp`).
+
 ## Architecture
 
 - **App Type**: Menu bar-only (`LSUIElement=true`), no dock icon or main window

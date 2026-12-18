@@ -15,152 +15,166 @@ struct CompanionPanelView: View {
     @ObservedObject var companionManager: CompanionManager
     @ObservedObject private var providerSettings = ProviderSettings.shared
 
+    @AppStorage(BuddyPalette.storageKey) private var buddyColorHex: String = BuddyPalette.defaultHex
+
+    private var buddyColor: Color { Color(hex: BuddyPalette.resolvedHex(buddyColorHex)) }
+    private var isSteadyState: Bool { companionManager.hasCompletedOnboarding && companionManager.allPermissionsGranted }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            panelHeader
-            Divider()
-                .background(DS.Colors.borderSubtle)
-                .padding(.horizontal, 16)
+            tabBar
 
-            permissionsCopySection
-                .padding(.top, 16)
-                .padding(.horizontal, 16)
+            Rectangle()
+                .fill(DS.Colors.borderSubtle.opacity(0.6))
+                .frame(height: 1)
 
-            if companionManager.allPermissionsGranted && providerSettings.anthropicKeyState == .missing {
-                missingKeyCard
-                    .padding(.top, 12)
-                    .padding(.horizontal, 16)
+            VStack(alignment: .leading, spacing: 16) {
+                statusRow
+
+                permissionsCopySection
+
+                if companionManager.allPermissionsGranted && providerSettings.anthropicKeyState == .missing {
+                    missingKeyCard
+                }
+
+                if !companionManager.allPermissionsGranted {
+                    settingsSection
+                }
+
+                if !companionManager.hasCompletedOnboarding && companionManager.allPermissionsGranted {
+                    startButton
+                }
+
+                if isSteadyState {
+                    cursorSection
+                    presetAndCursorRow
+                }
             }
+            .padding(.horizontal, PipLayout.panelInset)
+            .padding(.top, 14)
+            .padding(.bottom, 16)
 
-            if companionManager.hasCompletedOnboarding && companionManager.allPermissionsGranted {
-                Spacer()
-                    .frame(height: 12)
-
-                modelPickerRow
-                    .padding(.horizontal, 16)
-            }
-
-            if !companionManager.allPermissionsGranted {
-                Spacer()
-                    .frame(height: 16)
-
-                settingsSection
-                    .padding(.horizontal, 16)
-            }
-
-            if !companionManager.hasCompletedOnboarding && companionManager.allPermissionsGranted {
-                Spacer()
-                    .frame(height: 16)
-
-                startButton
-                    .padding(.horizontal, 16)
-            }
-
-            // Show Clicky toggle — hidden for now
-            // if companionManager.hasCompletedOnboarding && companionManager.allPermissionsGranted {
-            //     Spacer()
-            //         .frame(height: 16)
-            //
-            //     showClickyCursorToggleRow
-            //         .padding(.horizontal, 16)
-            // }
-
-            Spacer()
-                .frame(height: 12)
-
-            Divider()
-                .background(DS.Colors.borderSubtle)
-                .padding(.horizontal, 16)
+            Rectangle()
+                .fill(DS.Colors.borderSubtle.opacity(0.6))
+                .frame(height: 1)
 
             footerSection
-                .padding(.horizontal, 16)
+                .padding(.horizontal, PipLayout.panelInset)
                 .padding(.vertical, 12)
         }
-        .frame(width: 320)
+        .frame(width: PipLayout.panelWidth)
         .background(panelBackground)
     }
 
-    // MARK: - Header
+    // MARK: - Tab bar
 
-    private var panelHeader: some View {
-        HStack {
-            HStack(spacing: 8) {
-                // Animated status dot
-                Circle()
-                    .fill(statusDotColor)
-                    .frame(width: 8, height: 8)
-                    .shadow(color: statusDotColor.opacity(0.6), radius: 4)
-
-                Text("Pip")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(DS.Colors.textPrimary)
-            }
+    /// Home · Settings (spec U6). Agents arrive in v1; the Settings tab opens
+    /// the Settings window until the in-panel pages land with the notch (M4).
+    private var tabBar: some View {
+        HStack(spacing: 20) {
+            tabButton(title: "Home", systemImage: "house", isActive: true) {}
 
             Spacer()
 
-            Text(statusText)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(DS.Colors.textTertiary)
-
-            Button(action: {
-                NotificationCenter.default.post(name: .clickyDismissPanel, object: nil)
-            }) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(DS.Colors.textTertiary)
-                    .frame(width: 20, height: 20)
-                    .background(
-                        Circle()
-                            .fill(Color.white.opacity(0.08))
-                    )
+            tabButton(title: "Settings", systemImage: "gearshape", isActive: false) {
+                SettingsWindowController.shared.show()
             }
-            .buttonStyle(.plain)
-            .pointerCursor()
+
+            CloseCircleButton(size: 20) {
+                NotificationCenter.default.post(name: .clickyDismissPanel, object: nil)
+            }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.horizontal, PipLayout.panelInset)
+        .frame(height: 44)
+    }
+
+    private func tabButton(title: String, systemImage: String, isActive: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 13, weight: .medium))
+                    Text(title)
+                        .font(PipType.bodyEmph)
+                }
+                .foregroundColor(isActive ? DS.Colors.textOnBlack : DS.Colors.textSecondary)
+
+                Capsule()
+                    .fill(isActive ? buddyColor : Color.clear)
+                    .frame(width: 16, height: 2)
+            }
+            .padding(.top, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .pointerCursor()
+    }
+
+    // MARK: - Status
+
+    private var statusRow: some View {
+        HStack(spacing: 8) {
+            StatusDot(color: statusDotColor)
+            Text(statusText)
+                .font(PipType.footnote)
+                .foregroundColor(DS.Colors.textOnBlack)
+            Spacer()
+        }
+        .frame(height: 20)
     }
 
     // MARK: - Permissions Copy
 
     @ViewBuilder
     private var permissionsCopySection: some View {
-        if companionManager.hasCompletedOnboarding && companionManager.allPermissionsGranted {
-            Text("Hold Control+Option to talk.")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(DS.Colors.textSecondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        if isSteadyState {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text("Hold")
+                    KeycapChip(glyph: "⌃", word: "control")
+                    Text("+")
+                    KeycapChip(glyph: "⌥", word: "option")
+                    Text("to talk.")
+                }
+                .font(PipType.bodyEmph)
+                .foregroundColor(DS.Colors.textOnBlack)
+
+                Text("Ask out loud. Pip looks at your screen and answers.")
+                    .font(PipType.footnote)
+                    .foregroundColor(DS.Colors.textSecondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         } else if companionManager.allPermissionsGranted {
             Text("You're all set. Hit Start to meet Pip.")
-                .font(.system(size: 12, weight: .medium))
+                .font(PipType.footnote)
                 .foregroundColor(DS.Colors.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else if companionManager.hasCompletedOnboarding {
             // Permissions were revoked after onboarding — tell user to re-grant
             VStack(alignment: .leading, spacing: 6) {
                 Text("Permissions needed")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(DS.Colors.textSecondary)
+                    .font(PipType.bodyEmph)
+                    .foregroundColor(DS.Colors.textOnBlack)
 
                 Text("Some permissions were revoked. Grant all four below to keep using Pip.")
-                    .font(.system(size: 11))
-                    .foregroundColor(DS.Colors.textTertiary)
+                    .font(PipType.caption)
+                    .foregroundColor(DS.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Hi, I'm Pip.")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(DS.Colors.textSecondary)
+                    .font(PipType.headline)
+                    .foregroundColor(DS.Colors.textOnBlack)
 
                 Text("An AI buddy that lives next to your cursor. Hold Control+Option, ask out loud, and I'll look at your screen and help.")
-                    .font(.system(size: 11))
-                    .foregroundColor(DS.Colors.textTertiary)
+                    .font(PipType.caption)
+                    .foregroundColor(DS.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Text("Nothing runs in the background. Pip only takes a screenshot while you hold the shortcut, and sends it only to the AI provider you choose.")
-                    .font(.system(size: 11))
+                    .font(PipType.caption)
                     .foregroundColor(DS.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -177,17 +191,9 @@ struct CompanionPanelView: View {
                 companionManager.triggerOnboarding()
             }) {
                 Text("Start")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(DS.Colors.textOnAccent)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous)
-                            .fill(DS.Colors.accent)
-                    )
             }
-            .buttonStyle(.plain)
-            .pointerCursor()
+            .buttonStyle(PrimaryPillButtonStyle(height: 34))
         }
     }
 
@@ -195,10 +201,7 @@ struct CompanionPanelView: View {
 
     private var settingsSection: some View {
         VStack(spacing: 2) {
-            Text("PERMISSIONS")
-                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .foregroundColor(DS.Colors.textTertiary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            SectionLabel(title: "Permissions")
                 .padding(.bottom, 6)
 
             microphonePermissionRow
@@ -248,12 +251,12 @@ struct CompanionPanelView: View {
                     }) {
                         Text("Grant")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(DS.Colors.textOnAccent)
+                            .foregroundColor(DS.Colors.textOnLight)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
                             .background(
                                 Capsule()
-                                    .fill(DS.Colors.accent)
+                                    .fill(DS.Colors.pillWhite)
                             )
                     }
                     .buttonStyle(.plain)
@@ -326,7 +329,7 @@ struct CompanionPanelView: View {
                 }) {
                     Text("Grant")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(DS.Colors.textOnAccent)
+                        .foregroundColor(DS.Colors.textOnLight)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .background(
@@ -372,7 +375,7 @@ struct CompanionPanelView: View {
                 }) {
                     Text("Grant")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(DS.Colors.textOnAccent)
+                        .foregroundColor(DS.Colors.textOnLight)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .background(
@@ -427,7 +430,7 @@ struct CompanionPanelView: View {
                 }) {
                     Text("Grant")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(DS.Colors.textOnAccent)
+                        .foregroundColor(DS.Colors.textOnLight)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .background(
@@ -479,7 +482,7 @@ struct CompanionPanelView: View {
                 }) {
                     Text("Grant")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(DS.Colors.textOnAccent)
+                        .foregroundColor(DS.Colors.textOnLight)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .background(
@@ -549,110 +552,167 @@ struct CompanionPanelView: View {
 
     // MARK: - Missing Key Card
 
-    /// Shown until an Anthropic key is saved (M1.4). Moves into the notch panel in M4.3.
+    /// Shown until an Anthropic key is saved (M1.4, spec U7). Moves into the notch panel in M4.3.
     private var missingKeyCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("🔑 Add your Anthropic key to start")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(DS.Colors.textPrimary)
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "key.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(DS.Colors.warning)
+                .frame(width: 20)
 
-            Text("Pip uses your own key. You pay Anthropic directly (≈1¢ per question).")
-                .font(.system(size: 11))
-                .foregroundColor(DS.Colors.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Add your Anthropic key to start")
+                    .font(PipType.headline)
+                    .foregroundColor(DS.Colors.textOnBlack)
 
-            HStack(spacing: 8) {
-                Button(action: {
-                    SettingsWindowController.shared.show(openPasteKeySheet: true)
-                }) {
-                    Text("Add key")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(DS.Colors.textOnAccent)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(DS.Colors.accent)
-                        )
+                Text("Pip uses your own key. You pay Anthropic directly, about 1¢ per question.")
+                    .font(PipType.caption)
+                    .foregroundColor(DS.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 8) {
+                    Button("Add key") {
+                        SettingsWindowController.shared.show(openPasteKeySheet: true)
+                    }
+                    .buttonStyle(PrimaryPillButtonStyle())
+
+                    // Works from M2.3, when local models arrive.
+                    Button("Use local models") {}
+                        .buttonStyle(SecondaryPillButtonStyle())
+                        .disabled(true)
+                        .help("Coming in 0.0.3")
                 }
-                .buttonStyle(.plain)
-                .pointerCursor()
-
-                // Works from M2.3, when local models arrive.
-                Button(action: {}) {
-                    Text("Use local models")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(DS.Colors.textTertiary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(Color.white.opacity(0.04))
-                        )
-                }
-                .buttonStyle(.plain)
-                .disabled(true)
-                .help("Local models arrive in the next version.")
+                .padding(.top, 6)
             }
         }
-        .padding(12)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                .fill(Color.white.opacity(0.06))
+            RoundedRectangle(cornerRadius: PipRadius.card, style: .continuous)
+                .fill(DS.Colors.surface1)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                .stroke(DS.Colors.borderSubtle, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: PipRadius.card, style: .continuous)
+                .stroke(DS.Colors.warning.opacity(0.4), lineWidth: 1)
         )
     }
 
-    // MARK: - Model + Settings
+    // MARK: - Cursor colour
 
-    private var modelPickerRow: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Model")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(DS.Colors.textSecondary)
-                Text(providerSettings.selectedModelDisplayName)
-                    .font(.system(size: 11))
-                    .foregroundColor(DS.Colors.textTertiary)
+    /// Six swatch tiles + Custom (decision D4). The choice is stored as hex in
+    /// UserDefaults and read by the overlay triangle and the pointer bubble.
+    private var cursorSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionLabel(title: "Cursor")
+
+            HStack(spacing: 8) {
+                ForEach(BuddyPalette.swatches) { swatch in
+                    cursorTile(color: Color(hex: swatch.hex), isSelected: BuddyPalette.resolvedHex(buddyColorHex) == swatch.hex) {
+                        buddyColorHex = swatch.hex
+                    }
+                    .help(swatch.name)
+                }
+
+                customColorTile
             }
+        }
+    }
 
-            Spacer()
+    private func cursorTile(color: Color, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Triangle()
+                .fill(color)
+                .frame(width: 16, height: 16)
+                .rotationEffect(.degrees(-35))
+                .shadow(color: color.opacity(0.7), radius: 6)
+                .frame(width: 48, height: 40)
+                .background(
+                    RoundedRectangle(cornerRadius: PipRadius.panel, style: .continuous)
+                        .fill(isSelected ? color.opacity(0.12) : DS.Colors.surface1)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: PipRadius.panel, style: .continuous)
+                        .stroke(isSelected ? color : DS.Colors.borderSubtle, lineWidth: isSelected ? 2 : 1)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: PipRadius.panel))
+        }
+        .buttonStyle(.plain)
+        .pointerCursor()
+    }
 
+    private var isCustomColorSelected: Bool {
+        !BuddyPalette.swatches.contains { $0.hex == BuddyPalette.resolvedHex(buddyColorHex) }
+    }
+
+    private var customColorTile: some View {
+        ColorPicker(
+            selection: Binding(
+                get: { buddyColor },
+                set: { newColor in
+                    if let hex = newColor.pipClampedForGlow.pipHexString { buddyColorHex = hex }
+                }
+            ),
+            supportsOpacity: false
+        ) {
+            Text("Custom")
+        }
+        .labelsHidden()
+        .frame(width: 48, height: 40)
+        .background(
+            RoundedRectangle(cornerRadius: PipRadius.panel, style: .continuous)
+                .fill(DS.Colors.surface1)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: PipRadius.panel, style: .continuous)
+                .stroke(isCustomColorSelected ? buddyColor : DS.Colors.borderSubtle, lineWidth: isCustomColorSelected ? 2 : 1)
+        )
+        .help("Custom colour")
+    }
+
+    // MARK: - Preset chip + cursor pill
+
+    private var presetAndCursorRow: some View {
+        HStack {
             Button(action: {
                 SettingsWindowController.shared.show()
             }) {
-                HStack(spacing: 5) {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 11, weight: .medium))
-                    Text("Settings…")
-                        .font(.system(size: 12, weight: .medium))
+                HStack(spacing: 6) {
+                    Text("One key · Anthropic · \(providerSettings.selectedModelDisplayName)")
+                        .font(PipType.footnote)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
                 }
-                .foregroundColor(DS.Colors.textSecondary)
+                .foregroundColor(DS.Colors.textOnBlack)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Color.white.opacity(0.06))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .stroke(DS.Colors.borderSubtle, lineWidth: 0.5)
-                )
+                .frame(height: 24)
+                .background(Capsule(style: .continuous).fill(DS.Colors.surface2))
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .pointerCursor()
+            .help("Provider and model (Settings › Providers & Keys)")
+
+            Spacer()
+
+            Button(companionManager.isClickyCursorEnabled ? "Hide cursor" : "Show cursor") {
+                companionManager.setClickyCursorEnabled(!companionManager.isClickyCursorEnabled)
+            }
+            .buttonStyle(SecondaryPillButtonStyle())
         }
-        .padding(.vertical, 4)
     }
 
     // MARK: - Footer
 
     private var footerSection: some View {
         HStack {
+            Text("v\(AppVersion.displayString)")
+                .font(PipType.caption)
+                .monospacedDigit()
+                .foregroundColor(DS.Colors.textTertiary)
+
+            Spacer()
+
             Button(action: {
                 NSApp.terminate(nil)
             }) {
@@ -660,61 +720,69 @@ struct CompanionPanelView: View {
                     Image(systemName: "power")
                         .font(.system(size: 11, weight: .medium))
                     Text("Quit Pip")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(PipType.footnote)
                 }
-                .foregroundColor(DS.Colors.textTertiary)
+                .foregroundColor(DS.Colors.textSecondary)
             }
             .buttonStyle(.plain)
             .pointerCursor()
-
-            Spacer()
-
-            Text("v\(AppVersion.displayString)")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(DS.Colors.textTertiary)
         }
     }
 
     // MARK: - Visual Helpers
 
     private var panelBackground: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(DS.Colors.background)
-            .shadow(color: Color.black.opacity(0.5), radius: 20, x: 0, y: 10)
-            .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
+        UnevenRoundedRectangle(
+            topLeadingRadius: PipRadius.panel,
+            bottomLeadingRadius: PipRadius.sheet,
+            bottomTrailingRadius: PipRadius.sheet,
+            topTrailingRadius: PipRadius.panel,
+            style: .continuous
+        )
+        .fill(DS.Colors.notch)
+        .shadow(color: Color.black.opacity(0.5), radius: 20, x: 0, y: 10)
     }
 
     private var statusDotColor: Color {
         if !companionManager.isOverlayVisible {
             return DS.Colors.textTertiary
         }
+        if !companionManager.allPermissionsGranted || providerSettings.anthropicKeyState == .missing {
+            return DS.Colors.warning
+        }
         switch companionManager.voiceState {
         case .idle:
             return DS.Colors.success
         case .listening:
-            return DS.Colors.blue400
-        case .processing, .responding:
-            return DS.Colors.blue400
+            return DS.Colors.islandListening
+        case .processing:
+            return DS.Colors.islandThinking
+        case .responding:
+            return DS.Colors.islandSpeaking
         }
     }
 
     private var statusText: String {
         if !companionManager.hasCompletedOnboarding || !companionManager.allPermissionsGranted {
-            return "Setup"
+            return "Needs setup"
+        }
+        if providerSettings.anthropicKeyState == .missing {
+            return "Needs a key"
         }
         if !companionManager.isOverlayVisible {
-            return "Ready"
+            return "Cursor hidden"
         }
         switch companionManager.voiceState {
         case .idle:
-            return "Active"
+            return "Ready"
         case .listening:
             return "Listening"
         case .processing:
-            return "Processing"
+            return "Thinking"
         case .responding:
-            return "Responding"
+            return "Speaking"
         }
     }
 
 }
+
