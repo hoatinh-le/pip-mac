@@ -3,12 +3,14 @@
 //  Pip
 //
 
+import AppKit
 import PipCore
 import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var navigation: SettingsNavigation
     @ObservedObject var providerSettings: ProviderSettings
+    @ObservedObject var voiceSettings: VoiceSettings
     let companionManager: CompanionManager?
 
     var body: some View {
@@ -25,6 +27,8 @@ struct SettingsView: View {
                     providerSettings: providerSettings,
                     isPasteKeySheetPresented: $navigation.isPasteKeySheetPresented
                 )
+            case .voice:
+                VoiceSettingsView(voiceSettings: voiceSettings)
             case .debug:
                 DebugView(companionManager: companionManager)
             case .about:
@@ -193,6 +197,93 @@ struct PasteKeySheet: View {
         }
         .padding(20)
         .frame(width: 460)
+    }
+}
+
+// MARK: - Voice
+
+struct VoiceSettingsView: View {
+    @ObservedObject var voiceSettings: VoiceSettings
+    @State private var installedVoices: [InstalledVoiceInfo] = SystemSpeechEngine.installedEnglishVoices()
+
+    static let previewText = "hi, i'm pip. this is how i sound."
+
+    private var systemVoiceIdentifierBinding: Binding<String?> {
+        Binding(
+            get: { voiceSettings.voiceIdentifier(for: .system) },
+            set: { voiceSettings.setVoiceIdentifier($0, for: .system) }
+        )
+    }
+
+    var body: some View {
+        Form {
+            Section("Engine") {
+                Picker("Engine", selection: $voiceSettings.selectedEngine) {
+                    ForEach(SpeechEngineKind.allCases) { engine in
+                        engineRow(engine).tag(engine)
+                    }
+                }
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
+            }
+
+            if voiceSettings.selectedEngine == .system {
+                Section("Voice") {
+                    Picker("Voice", selection: systemVoiceIdentifierBinding) {
+                        Text("Automatic (best available)").tag(String?.none)
+                        ForEach(installedVoices, id: \.identifier) { voice in
+                            Text(VoiceRanking.displayName(for: voice)).tag(String?.some(voice.identifier))
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Get better voices: System Settings › Accessibility › Spoken Content › System Voice › Manage Voices…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button("Open Spoken Content Settings…") {
+                            openSpokenContentSettings()
+                        }
+                    }
+                }
+            }
+
+            Section("Speed") {
+                HStack {
+                    Slider(value: $voiceSettings.speechRate, in: VoiceSettings.speechRateRange, step: 0.05)
+                    Text(String(format: "%.2f×", voiceSettings.speechRate))
+                        .font(.system(.body, design: .monospaced))
+                        .frame(width: 56, alignment: .trailing)
+                }
+            }
+
+            Section {
+                Button {
+                    SpeechOutput.shared.speakText(Self.previewText)
+                } label: {
+                    Label("Preview", systemImage: "play.fill")
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private func engineRow(_ engine: SpeechEngineKind) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(engine.displayName)
+            if let unavailableReason = engine.unavailableReason {
+                Text(unavailableReason).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .disabled(!engine.isAvailable)
+    }
+
+    private func openSpokenContentSettings() {
+        let spokenContentSettingsURL = URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?Spoken_Content")!
+        let accessibilitySettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.universalaccess")!
+        if !NSWorkspace.shared.open(spokenContentSettingsURL) {
+            NSWorkspace.shared.open(accessibilitySettingsURL)
+        }
     }
 }
 

@@ -55,8 +55,9 @@ final class CompanionManager: ObservableObject {
     // Response text is now displayed inline on the cursor overlay via
     // streamingResponseText, so no separate response overlay manager is needed.
 
-    /// Speaks replies with the macOS system voice (M1). Voice providers come in M2.
-    private let speechOutput = SystemSpeechTTSClient()
+    /// Speaks replies with the engine chosen in Settings > Voice, falling
+    /// back to the system voice if that engine is unavailable or fails.
+    private let speechOutput = SpeechOutput.shared
 
     /// The user's own Anthropic key (Keychain) and chosen model (BYOK, M1.3).
     private let providerSettings = ProviderSettings.shared
