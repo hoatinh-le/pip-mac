@@ -156,6 +156,9 @@ struct BlueCursorView: View {
     @State private var navigationAnimationTimer: Timer?
     /// Bumped for every new target, so a superseded hold never sends the buddy home.
     @State private var pointingGeneration = 0
+    /// The snapped control in this window's coordinates, while its ring shows.
+    @State private var snapRingRect: CGRect?
+    @State private var snapRingOpacity: Double = 0
 
     /// Scale factor applied to the buddy triangle during flight. Grows to ~1.3x
     /// at the midpoint of the arc and shrinks back to 1.0x on landing, creating
@@ -239,6 +242,16 @@ struct BlueCursorView: View {
             // Navigation pointer bubble — shown when buddy arrives at a detected element.
             // Pops in with a scale-bounce (0.5x → 1.0x spring) and a bright initial
             // glow that settles, creating a "materializing" effect.
+            // M3.4: outline the control the buddy snapped to (1.5 pt, buddy colour 60%, 0.6 s).
+            if let snapRingRect {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .stroke(DS.Colors.buddy.opacity(0.6), lineWidth: 1.5)
+                    .frame(width: snapRingRect.width + 6, height: snapRingRect.height + 6)
+                    .position(x: snapRingRect.midX, y: snapRingRect.midY)
+                    .opacity(snapRingOpacity)
+                    .allowsHitTesting(false)
+            }
+
             if buddyNavigationMode == .pointingAtTarget && !navigationBubbleText.isEmpty {
                 Text(navigationBubbleText)
                     .hcBuddyBubble(color: DS.Colors.buddy, glow: 1.0 - navigationBubbleScale)
@@ -514,6 +527,7 @@ struct BlueCursorView: View {
     /// scale-in entrance and variable-speed character streaming.
     private func startPointingAtElement() {
         buddyNavigationMode = .pointingAtTarget
+        showSnapRingIfSnapped()
 
         // Rotate back to default pointer angle now that we've arrived
         triangleRotationDegrees = -35.0
@@ -542,6 +556,19 @@ struct BlueCursorView: View {
                     self.startFlyingBackToCursor()
                 }
             }
+        }
+    }
+
+    private func showSnapRingIfSnapped() {
+        guard let frame = companionManager.snappedElementFrame,
+              screenFrame.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return }
+        let topLeft = convertScreenPointToSwiftUICoordinates(CGPoint(x: frame.minX, y: frame.maxY))
+        snapRingRect = CGRect(origin: topLeft, size: frame.size)
+        snapRingOpacity = 1
+        let generation = pointingGeneration
+        withAnimation(.easeOut(duration: 0.6)) { snapRingOpacity = 0 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
+            if generation == self.pointingGeneration { self.snapRingRect = nil }
         }
     }
 
