@@ -1,18 +1,18 @@
 //
 //  MarkRenderer.swift
-//  Pip
+//  PipCore (macOS only)
 //
 //  Draws set-of-marks chips (M3.5) onto a screenshot: a small dark rounded
 //  tag with a white number at the top-left of each element, and a thin
 //  outline around the element, so a vision model can say "#17".
 //
 
+#if canImport(AppKit)
 import AppKit
-import PipCore
 
-enum MarkRenderer {
+public enum MarkRenderer {
     /// Returns the screenshot with chips drawn on it (JPEG), or nil if it can't decode it.
-    static func draw(_ setOfMarks: SetOfMarks, on imageData: Data, jpegQuality: Double = 0.8) -> Data? {
+    public static func draw(_ setOfMarks: SetOfMarks, on imageData: Data, jpegQuality: Double = 0.8) -> Data? {
         guard let source = NSBitmapImageRep(data: imageData), let cgImage = source.cgImage else { return nil }
         let width = cgImage.width, height = cgImage.height
         guard let context = CGContext(
@@ -50,3 +50,4 @@ enum MarkRenderer {
         return NSBitmapImageRep(cgImage: marked).representation(using: .jpeg, properties: [.compressionFactor: jpegQuality])
     }
 }
+#endif
