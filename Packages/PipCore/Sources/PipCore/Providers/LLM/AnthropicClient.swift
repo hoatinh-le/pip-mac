@@ -40,7 +40,7 @@ public final class AnthropicClient: Sendable {
     }
 
     /// Lists the models this key can use. Also serves as the key test.
-    public func listModels() async throws -> [AnthropicModel] {
+    public func listAnthropicModels() async throws -> [AnthropicModel] {
         do {
             let (responseData, response) = try await session.data(for: AnthropicAPI.makeModelsRequest(apiKey: apiKey))
             let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1

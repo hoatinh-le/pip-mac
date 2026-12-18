@@ -442,24 +442,22 @@ final class CompanionManager: ObservableObject {
                     return (data: capture.imageData, label: capture.label + dimensionInfo)
                 }
 
-                // BYOK: the user's own key, read from the Keychain for this request only.
-                guard let anthropicAPIKey = providerSettings.anthropicKeyForRequest else {
-                    throw PipError.missingKey
-                }
-
-                // Direct streaming call to api.anthropic.com (no proxy), with the
-                // conversation history so Claude remembers prior exchanges.
-                let fullResponseText = try await AnthropicClient(apiKey: anthropicAPIKey).streamMessage(
-                    model: providerSettings.selectedModelID,
-                    // Editable prompt file: Packages/PipCore/Sources/PipCore/Resources/prompts/voice-system.md
-                    systemPrompt: try PromptBuilder.voiceSystemPrompt(screenCount: screenCaptures.count),
-                    history: conversationHistory.map { entry in
-                        ConversationTurn(userText: entry.userTranscript, assistantText: entry.assistantResponse)
-                    },
-                    images: labeledImages.map { image in
-                        LabeledImage(data: image.data, label: image.label)
-                    },
-                    userText: transcript,
+                // The provider + model chosen in Settings (Anthropic with the
+                // user's key, or a local server), via one interface (M2.1).
+                let activeChat = try ProviderRegistry.shared.activeChat()
+                let fullResponseText = try await activeChat.provider.streamReply(
+                    VisionChatRequest(
+                        model: activeChat.modelID,
+                        // Editable prompt file: Packages/PipCore/Sources/PipCore/Resources/prompts/voice-system.md
+                        systemPrompt: try PromptBuilder.voiceSystemPrompt(screenCount: screenCaptures.count),
+                        history: conversationHistory.map { entry in
+                            ConversationTurn(userText: entry.userTranscript, assistantText: entry.assistantResponse)
+                        },
+                        images: labeledImages.map { image in
+                            LabeledImage(data: image.data, label: image.label)
+                        },
+                        userText: transcript
+                    ),
                     onTextChunk: { _ in
                         // No streaming text display; the spinner stays until speech starts.
                     }
@@ -502,8 +500,12 @@ final class CompanionManager: ObservableObject {
                     let displayFrame = targetScreenCapture.displayFrame
 
                     // Clamp to screenshot coordinate space
-                    let clampedX = max(0, min(pointCoordinate.x, screenshotWidth))
-                    let clampedY = max(0, min(pointCoordinate.y, screenshotHeight))
+                    // Some models (Qwen3-VL) answer in 0...1000 instead of pixels.
+                    let pixelPoint = activeChat.coordinateConvention.screenshotPixelPoint(
+                        x: Double(pointCoordinate.x), y: Double(pointCoordinate.y),
+                        imageWidth: Double(screenshotWidth), imageHeight: Double(screenshotHeight))
+                    let clampedX = max(0, min(CGFloat(pixelPoint.x), screenshotWidth))
+                    let clampedY = max(0, min(CGFloat(pixelPoint.y), screenshotHeight))
 
                     // Scale from screenshot pixels to display points
                     let displayLocalX = clampedX * (displayWidth / screenshotWidth)
