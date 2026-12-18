@@ -135,6 +135,7 @@ final class CompanionManager: ObservableObject {
         SpeechRecognitionSettings.shared.warmUpIfInstalled()
         // Load the on-device voice in the background so the first answer starts fast.
         KokoroModelInstaller.shared.warmUpIfInstalled()
+        LatencyHUDController.shared.restoreIfNeeded()
 
         // If the user already completed onboarding AND all permissions are
         // still granted, show the cursor overlay immediately. If permissions
@@ -426,6 +427,7 @@ final class CompanionManager: ObservableObject {
             // leaves the waveform overlay stuck on screen indefinitely.
             pendingKeyboardShortcutStartTask?.cancel()
             pendingKeyboardShortcutStartTask = nil
+            LatencyRecorder.shared.markKeyUp()
             buddyDictationManager.stopPushToTalkFromKeyboardShortcut()
         case .none:
             break
@@ -443,6 +445,7 @@ final class CompanionManager: ObservableObject {
         currentResponseTask?.cancel()
         speechOutput.stopPlayback()
 
+        LatencyRecorder.shared.markTranscriptReady()
         currentResponseTask = Task {
             // Stay in processing (spinner) state — no streaming text displayed
             voiceState = .processing
@@ -464,6 +467,7 @@ final class CompanionManager: ObservableObject {
                 // The provider + model chosen in Settings (Anthropic with the
                 // user's key, or a local server), via one interface (M2.1).
                 let activeChat = try ProviderRegistry.shared.activeChat()
+                LatencyRecorder.shared.markRequestStarted(provider: ProviderRegistry.shared.activeDescription)
                 let fullResponseText = try await activeChat.provider.streamReply(
                     VisionChatRequest(
                         model: activeChat.modelID,
@@ -479,6 +483,7 @@ final class CompanionManager: ObservableObject {
                     ),
                     onTextChunk: { _ in
                         // No streaming text display; the spinner stays until speech starts.
+                        await LatencyRecorder.shared.markFirstToken()
                     }
                 )
 
@@ -569,7 +574,9 @@ final class CompanionManager: ObservableObject {
                 }
             } catch is CancellationError {
                 // User spoke again — response was interrupted
+                LatencyRecorder.shared.markTurnAbandoned()
             } catch {
+                LatencyRecorder.shared.markTurnAbandoned()
                 // PipError never contains the key, so it is safe to log.
                 let pipError = PipError.from(error)
                 print("⚠️ Companion response error: \(pipError)")

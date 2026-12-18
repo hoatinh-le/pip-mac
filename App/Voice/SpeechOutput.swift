@@ -61,6 +61,7 @@ final class SpeechOutput {
 
         do {
             try await engine.speak(text)
+            LatencyRecorder.shared.markFirstAudio()
         } catch {
             guard engine !== systemEngine, !Task.isCancelled else { return }
             kokoroEngine.stop()
@@ -68,6 +69,7 @@ final class SpeechOutput {
             systemEngine.speechRate = settings.speechRate
             activeEngine = systemEngine
             try? await systemEngine.speak(text)
+            LatencyRecorder.shared.markFirstAudio()
         }
     }
 
