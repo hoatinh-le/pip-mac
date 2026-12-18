@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		AA00BB032F6500030039DA55 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = AA00BB022F6500020039DA55 /* Sparkle */; };
 		C0DE00000000000000000003 /* PipCore in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE00000000000000000002 /* PipCore */; };
+		F1A0D1000000000000000003 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = F1A0D1000000000000000002 /* FluidAudio */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -30,8 +31,8 @@
 
 /* Begin PBXFileReference section */
 		28F22CBF2F56440300A0FC59 /* Pip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pip.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		28F22CCC2F56440300A0FC59 /* PipTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "PipTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
-		28F22CD62F56440300A0FC59 /* PipUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "PipUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		28F22CCC2F56440300A0FC59 /* PipTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PipTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		28F22CD62F56440300A0FC59 /* PipUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PipUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D4E5F6000000000001 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -43,12 +44,12 @@
 		};
 		28F22CCF2F56440300A0FC59 /* PipTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = "PipTests";
+			path = PipTests;
 			sourceTree = "<group>";
 		};
 		28F22CD92F56440300A0FC59 /* PipUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = "PipUITests";
+			path = PipUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -60,6 +61,7 @@
 			files = (
 				AA00BB032F6500030039DA55 /* Sparkle in Frameworks */,
 				C0DE00000000000000000003 /* PipCore in Frameworks */,
+				F1A0D1000000000000000003 /* FluidAudio in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -91,14 +93,6 @@
 			);
 			sourceTree = "<group>";
 		};
-		A1B2C3D4E5F6000000000002 /* Config */ = {
-			isa = PBXGroup;
-			children = (
-				A1B2C3D4E5F6000000000001 /* Shared.xcconfig */,
-			);
-			path = Config;
-			sourceTree = "<group>";
-		};
 		28F22CC02F56440300A0FC59 /* Products */ = {
 			isa = PBXGroup;
 			children = (
@@ -109,12 +103,20 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
+		A1B2C3D4E5F6000000000002 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D4E5F6000000000001 /* Shared.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
 		28F22CBE2F56440300A0FC59 /* Pip */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 28F22CE02F56440300A0FC59 /* Build configuration list for PBXNativeTarget Pip */;
+			buildConfigurationList = 28F22CE02F56440300A0FC59 /* Build configuration list for PBXNativeTarget "Pip" */;
 			buildPhases = (
 				28F22CBB2F56440300A0FC59 /* Sources */,
 				28F22CBC2F56440300A0FC59 /* Frameworks */,
@@ -131,6 +133,7 @@
 			packageProductDependencies = (
 				AA00BB022F6500020039DA55 /* Sparkle */,
 				C0DE00000000000000000002 /* PipCore */,
+				F1A0D1000000000000000002 /* FluidAudio */,
 			);
 			productName = Pip;
 			productReference = 28F22CBF2F56440300A0FC59 /* Pip.app */;
@@ -152,10 +155,10 @@
 			fileSystemSynchronizedGroups = (
 				28F22CCF2F56440300A0FC59 /* PipTests */,
 			);
-			name = "PipTests";
+			name = PipTests;
 			packageProductDependencies = (
 			);
-			productName = "PipTests";
+			productName = PipTests;
 			productReference = 28F22CCC2F56440300A0FC59 /* PipTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
@@ -175,10 +178,10 @@
 			fileSystemSynchronizedGroups = (
 				28F22CD92F56440300A0FC59 /* PipUITests */,
 			);
-			name = "PipUITests";
+			name = PipUITests;
 			packageProductDependencies = (
 			);
-			productName = "PipUITests";
+			productName = PipUITests;
 			productReference = 28F22CD62F56440300A0FC59 /* PipUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
@@ -205,7 +208,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 28F22CBA2F56440300A0FC59 /* Build configuration list for PBXProject Pip */;
+			buildConfigurationList = 28F22CBA2F56440300A0FC59 /* Build configuration list for PBXProject "Pip" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -217,6 +220,7 @@
 			packageReferences = (
 				AA00BB012F6500010039DA55 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				C0DE00000000000000000001 /* XCLocalSwiftPackageReference "Packages/PipCore" */,
+				F1A0D1000000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 28F22CC02F56440300A0FC59 /* Products */;
@@ -545,7 +549,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		28F22CBA2F56440300A0FC59 /* Build configuration list for PBXProject Pip */ = {
+		28F22CBA2F56440300A0FC59 /* Build configuration list for PBXProject "Pip" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				28F22CDE2F56440300A0FC59 /* Debug */,
@@ -554,7 +558,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		28F22CE02F56440300A0FC59 /* Build configuration list for PBXNativeTarget Pip */ = {
+		28F22CE02F56440300A0FC59 /* Build configuration list for PBXNativeTarget "Pip" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				28F22CE12F56440300A0FC59 /* Debug */,
@@ -599,6 +603,14 @@
 				minimumVersion = 2.9.0;
 			};
 		};
+		F1A0D1000000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/FluidInference/FluidAudio";
+			requirement = {
+				kind = exactVersion;
+				version = 0.18.7;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -611,6 +623,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = C0DE00000000000000000001 /* XCLocalSwiftPackageReference "Packages/PipCore" */;
 			productName = PipCore;
+		};
+		F1A0D1000000000000000002 /* FluidAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F1A0D1000000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */;
+			productName = FluidAudio;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

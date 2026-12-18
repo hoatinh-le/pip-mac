@@ -132,6 +132,8 @@ final class CompanionManager: ObservableObject {
         bindShortcutTransitions()
         // Open the TLS connection to api.anthropic.com early (no key is sent).
         AnthropicClient.warmUpConnection()
+        // Load the on-device voice in the background so the first answer starts fast.
+        KokoroModelInstaller.shared.warmUpIfInstalled()
 
         // If the user already completed onboarding AND all permissions are
         // still granted, show the cursor overlay immediately. If permissions
