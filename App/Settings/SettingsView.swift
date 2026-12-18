@@ -170,6 +170,11 @@ struct ProvidersView: View {
 
     var body: some View {
         SettingsPage(title: "Providers & Keys") {
+            SettingsSection("Setup") {
+                PresetSettingsView(store: PresetStore.shared, localProviderSettings: LocalProviderSettings.shared)
+                    .padding(.vertical, 8)
+            }
+
             SettingsSection("Cloud") {
                 AnthropicKeyRow(
                     providerSettings: providerSettings,
