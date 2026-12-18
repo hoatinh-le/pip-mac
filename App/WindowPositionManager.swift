@@ -8,7 +8,6 @@
 
 import AppKit
 import ApplicationServices
-import ScreenCaptureKit
 
 enum PermissionRequestPresentationDestination: Equatable {
     case alreadyGranted
