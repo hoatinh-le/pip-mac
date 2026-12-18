@@ -47,6 +47,14 @@ final class SystemSpeechEngine: NSObject, SpeechEngine {
         }
     }
 
+    /// AVSpeechSynthesizer queues utterances itself, back to back.
+    func enqueue(_ text: String) async throws {
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = resolvedVoice()
+        utterance.rate = Float(SpeechRateMapping.utteranceRate(forSpeed: speechRate))
+        synthesizer.speak(utterance)
+    }
+
     func stop() {
         synthesizer.stopSpeaking(at: .immediate)
     }

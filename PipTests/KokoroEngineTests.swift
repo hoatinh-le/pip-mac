@@ -11,6 +11,7 @@
 //
 
 import Foundation
+import PipCore
 import Testing
 @testable import Pip
 
@@ -34,4 +35,35 @@ struct KokoroEngineTests {
         engine.stop()
         #expect(!engine.isPlaying)
     }
+
+    /// M2.5: sentences queued while earlier ones play are spoken back to
+    /// back, and stop() clears everything at once (barge-in).
+    @Test func queuedSentencesPlayBackToBack() async throws {
+        guard ProcessInfo.processInfo.environment["PIP_KOKORO_E2E"] != nil else { return }
+        let installer = KokoroModelInstaller()
+        _ = try await installer.loadedManagerLoadingIfNeeded()
+        let engine = KokoroSpeechEngine(installer: installer, isMuted: true)
+
+        var splitter = SentenceSplitter()
+        let answer = "That's Xcode. The run button is at the top left. Press it to build and run. [POINT:40,30:run button]"
+        var sentences: [String] = []
+        for end in stride(from: 4, through: answer.count, by: 4) {
+            sentences += splitter.newSentences(in: String(answer.prefix(end)))
+        }
+        sentences.append(splitter.remainder(of: "That's Xcode. The run button is at the top left. Press it to build and run."))
+        #expect(sentences.filter { !$0.isEmpty } == ["That's Xcode.", "The run button is at the top left.", "Press it to build and run."])
+
+        let start = Date()
+        try await engine.enqueue(sentences[0])
+        print("KOKORO first sentence ready after seconds:", Date().timeIntervalSince(start))
+        for sentence in sentences.dropFirst() where !sentence.isEmpty {
+            try await engine.enqueue(sentence)
+            #expect(engine.isPlaying)
+        }
+        print("KOKORO all sentences queued after seconds:", Date().timeIntervalSince(start))
+        #expect(engine.isPlaying)
+        engine.stop()
+        #expect(!engine.isPlaying)
+    }
 }
+

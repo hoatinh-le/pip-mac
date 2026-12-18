@@ -39,7 +39,10 @@ final class KokoroSpeechEngine: SpeechEngine {
     /// reply never count against the current one.
     private var playbackGeneration = 0
 
-    var isPlaying: Bool { isSynthesizing || finishedBufferCount < scheduledBufferCount }
+    /// Sentences being rendered by enqueue (M2.5).
+    private var enqueuedSynthesisCount = 0
+
+    var isPlaying: Bool { isSynthesizing || enqueuedSynthesisCount > 0 || finishedBufferCount < scheduledBufferCount }
 
     /// `isMuted` is for tests: everything runs, nothing is audible.
     init(installer: KokoroModelInstaller = .shared, isMuted: Bool = false) {
@@ -86,8 +89,36 @@ final class KokoroSpeechEngine: SpeechEngine {
         }
     }
 
+    /// Renders `text` and schedules it after the audio already queued; the
+    /// player node plays scheduled buffers back to back. Callers enqueue one
+    /// sentence at a time, so the next one renders while this one plays.
+    func enqueue(_ text: String) async throws {
+        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedText.isEmpty else { return }
+        guard let audioFormat else { throw KokoroSpeechError.audioFormatUnavailable }
+
+        let generation = playbackGeneration
+        enqueuedSynthesisCount += 1
+        defer { if generation == playbackGeneration { enqueuedSynthesisCount -= 1 } }
+
+        let manager = try await installer.loadedManagerLoadingIfNeeded()
+        try startAudioEngineIfNeeded(format: audioFormat)
+        let voice = KokoroVoiceCatalog.resolvedVoice(selectedVoiceIdentifier)
+        let speed = Float(speechRate)
+        var scheduledAnything = false
+        for piece in SpeechChunker.chunks(of: trimmedText) {
+            for try await chunk in manager.synthesizeStreaming(text: piece, voice: voice, speed: speed) {
+                guard generation == playbackGeneration, !Task.isCancelled else { throw CancellationError() }
+                schedule(samples: chunk.samples, format: audioFormat, generation: generation)
+                scheduledAnything = true
+            }
+        }
+        if !scheduledAnything { throw KokoroSpeechError.nothingToSay }
+    }
+
     func stop() {
         playbackGeneration += 1
+        enqueuedSynthesisCount = 0
         synthesisTask?.cancel()
         synthesisTask = nil
         isSynthesizing = false
