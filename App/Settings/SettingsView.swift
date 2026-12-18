@@ -263,6 +263,7 @@ struct SettingsFootnote: View {
 struct GeneralSettingsView: View {
     let companionManager: CompanionManager?
     @State private var cursorShown = true
+    @AppStorage(StatusItemController.showDefaultsKey) private var showMenuBarItem = true
 
     var body: some View {
         SettingsPage(pane: .general) {
@@ -276,6 +277,10 @@ struct GeneralSettingsView: View {
                         }
                     ))
                     .labelsHidden()
+                }
+                SettingsDivider()
+                SettingsRow(title: "Show in menu bar", caption: "Pip lives in the notch. The menu-bar icon is a backup for Settings and Quit.") {
+                    Toggle("Show in menu bar", isOn: $showMenuBarItem).labelsHidden()
                 }
                 SettingsDivider()
                 SettingsRow(title: "Talk to Pip", caption: "Hold both keys, ask out loud, then let go.") {

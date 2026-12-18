@@ -36,6 +36,11 @@ final class DebugMenu: NSObject {
         let simulate = NSMenuItem(title: "Simulate Error", action: #selector(simulateError), keyEquivalent: "")
         simulate.target = self
         menu.addItem(simulate)
+
+        let pill = NSMenuItem(title: "Force Pill Mode", action: #selector(toggleForcePill), keyEquivalent: "")
+        pill.state = UserDefaults.standard.bool(forKey: NotchController.forcePillDefaultsKey) ? .on : .off
+        pill.target = self
+        menu.addItem(pill)
         return menu
     }
 
@@ -44,6 +49,12 @@ final class DebugMenu: NSObject {
     @objc private func copyDebugLog() {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(LatencyRecorder.shared.debugLogText(), forType: .string)
+    }
+
+    /// Shows the floating pill instead of the notch home (M4.1 check).
+    @objc private func toggleForcePill() {
+        let key = NotchController.forcePillDefaultsKey
+        UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: key), forKey: key)
     }
 
     @objc private func simulateError() {
