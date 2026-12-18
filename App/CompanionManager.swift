@@ -514,50 +514,23 @@ final class CompanionManager: ObservableObject {
                     voiceState = .idle
                 }
 
-                // Pick the screen capture matching Claude's screen number,
-                // falling back to the cursor screen if not specified.
-                let targetScreenCapture: ScreenFrame? = {
-                    if let screenNumber = parseResult.screenNumber,
-                       screenNumber >= 1 && screenNumber <= screenCaptures.count {
-                        return screenCaptures[screenNumber - 1]
-                    }
-                    return screenCaptures.first(where: { $0.isCursorScreen })
-                }()
-
-                if let pointCoordinate = parseResult.coordinate,
-                   let targetScreenCapture {
-                    // Claude's coordinates are in the screenshot's pixel space
-                    // (top-left origin, e.g. 1280x831). Scale to the display's
-                    // point space (e.g. 1512x982), then convert to AppKit global coords.
-                    let screenshotWidth = CGFloat(targetScreenCapture.screenshotWidthInPixels)
-                    let screenshotHeight = CGFloat(targetScreenCapture.screenshotHeightInPixels)
-                    let displayWidth = CGFloat(targetScreenCapture.displayWidthInPoints)
-                    let displayHeight = CGFloat(targetScreenCapture.displayHeightInPoints)
-                    let displayFrame = targetScreenCapture.displayFrame
-
-                    // Clamp to screenshot coordinate space
-                    // Some models (Qwen3-VL) answer in 0...1000 instead of pixels.
-                    let pixelPoint = activeChat.coordinateConvention.screenshotPixelPoint(
+                // Model numbers -> AppKit global point, using the geometry
+                // recorded at capture time (CoordinateMapper, M3.2). A screen
+                // number that was not captured falls back to the cursor screen.
+                if let pointCoordinate = parseResult.coordinate {
+                    let displays = screenCaptures.map(\.capturedDisplay)
+                    let mappedPoint = CoordinateMapper.map(
                         x: Double(pointCoordinate.x), y: Double(pointCoordinate.y),
-                        imageWidth: Double(screenshotWidth), imageHeight: Double(screenshotHeight))
-                    let clampedX = max(0, min(CGFloat(pixelPoint.x), screenshotWidth))
-                    let clampedY = max(0, min(CGFloat(pixelPoint.y), screenshotHeight))
-
-                    // Scale from screenshot pixels to display points
-                    let displayLocalX = clampedX * (displayWidth / screenshotWidth)
-                    let displayLocalY = clampedY * (displayHeight / screenshotHeight)
-
-                    // Convert from top-left origin (screenshot) to bottom-left origin (AppKit)
-                    let appKitY = displayHeight - displayLocalY
-
-                    // Convert display-local coords to global screen coords
-                    let globalLocation = CGPoint(
-                        x: displayLocalX + displayFrame.origin.x,
-                        y: appKitY + displayFrame.origin.y
-                    )
-
-                    detectedElementScreenLocation = globalLocation
-                    detectedElementDisplayFrame = displayFrame
+                        convention: activeChat.coordinateConvention,
+                        screenNumber: parseResult.screenNumber, displays: displays)
+                        ?? CoordinateMapper.map(
+                            x: Double(pointCoordinate.x), y: Double(pointCoordinate.y),
+                            convention: activeChat.coordinateConvention,
+                            screenNumber: nil, displays: displays)
+                    if let mappedPoint {
+                        detectedElementScreenLocation = CGPoint(x: mappedPoint.x, y: mappedPoint.y)
+                        detectedElementDisplayFrame = screenCaptures[mappedPoint.displayIndex].displayFrame
+                    }
                     print("🎯 Element pointing: (\(Int(pointCoordinate.x)), \(Int(pointCoordinate.y))) → \"\(parseResult.elementLabel ?? "element")\"")
                 } else {
                     print("🎯 Element pointing: \(parseResult.elementLabel ?? "no element")")
