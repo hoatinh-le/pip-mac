@@ -362,6 +362,14 @@ final class CompanionManager: ObservableObject {
             // request starts faster on key-up.
             AnthropicClient.warmUpConnection()
 
+            // BYOK: without a key there is nothing to ask, so say so instead of
+            // recording (M1.4). Checked before the prompt dismissal below, which
+            // would otherwise hide this bubble again.
+            if providerSettings.anthropicKeyForRequest == nil {
+                showCursorBubble(PipError.missingKey.userFacingLine, isError: false)
+                return
+            }
+
             // Dismiss the onboarding prompt if it's showing
             if showOnboardingPrompt {
                 withAnimation(.easeOut(duration: 0.3)) {

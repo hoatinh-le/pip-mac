@@ -8,6 +8,7 @@
 //
 
 import AVFoundation
+import PipCore
 import SwiftUI
 
 struct CompanionPanelView: View {
@@ -24,6 +25,12 @@ struct CompanionPanelView: View {
             permissionsCopySection
                 .padding(.top, 16)
                 .padding(.horizontal, 16)
+
+            if companionManager.allPermissionsGranted && providerSettings.anthropicKeyState == .missing {
+                missingKeyCard
+                    .padding(.top, 12)
+                    .padding(.horizontal, 16)
+            }
 
             if companionManager.hasCompletedOnboarding && companionManager.allPermissionsGranted {
                 Spacer()
@@ -538,6 +545,66 @@ struct CompanionPanelView: View {
                 .foregroundColor(DS.Colors.textTertiary)
         }
         .padding(.vertical, 4)
+    }
+
+    // MARK: - Missing Key Card
+
+    /// Shown until an Anthropic key is saved (M1.4). Moves into the notch panel in M4.3.
+    private var missingKeyCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("🔑 Add your Anthropic key to start")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(DS.Colors.textPrimary)
+
+            Text("Pip uses your own key. You pay Anthropic directly (≈1¢ per question).")
+                .font(.system(size: 11))
+                .foregroundColor(DS.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 8) {
+                Button(action: {
+                    SettingsWindowController.shared.show(openPasteKeySheet: true)
+                }) {
+                    Text("Add key")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(DS.Colors.textOnAccent)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(DS.Colors.accent)
+                        )
+                }
+                .buttonStyle(.plain)
+                .pointerCursor()
+
+                // Works from M2.3, when local models arrive.
+                Button(action: {}) {
+                    Text("Use local models")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(DS.Colors.textTertiary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color.white.opacity(0.04))
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(true)
+                .help("Local models arrive in the next version.")
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
+                .fill(Color.white.opacity(0.06))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
+                .stroke(DS.Colors.borderSubtle, lineWidth: 0.5)
+        )
     }
 
     // MARK: - Model + Settings
