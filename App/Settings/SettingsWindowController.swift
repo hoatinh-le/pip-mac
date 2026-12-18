@@ -85,6 +85,9 @@ final class SettingsWindowController {
     weak var companionManager: CompanionManager?
     private var settingsWindow: NSWindow?
 
+    /// Closes the window (DEBUG UI hooks).
+    func debugClose() { settingsWindow?.close() }
+
     func show(pane: SettingsPane = .providers, openPasteKeySheet: Bool = false) {
         // Close the menu bar panel so it doesn't sit on top of the window.
         NotificationCenter.default.post(name: .clickyDismissPanel, object: nil)

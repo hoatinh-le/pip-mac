@@ -216,39 +216,13 @@ struct SpeedPills: View {
     var values: [Double] = [0.5, 0.75, 1.0, 1.25, 1.5]
     var accent: Color = DS.Colors.buddy
 
-    /// Reference segmented control: dark track, dark segments, pale-blue selection.
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(values, id: \.self) { value in
-                let isSelected = abs(speed - value) < 0.01
-                Button {
-                    withAnimation(PipMotion.select) { speed = value }
-                } label: {
-                    Text(Self.label(for: value))
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundColor(isSelected ? Color(hex: "#090909") : Color(hex: "#8A8A8A"))
-                        .padding(.horizontal, 15)
-                        .frame(height: 27.5)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8.5, style: .continuous).fill(
-                                isSelected
-                                    ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "#E2E4FF"), Color(hex: "#D4CAFF")], startPoint: .top, endPoint: .bottom))
-                                    : AnyShapeStyle(Color(hex: "#2D2D2D"))
-                            )
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
-                                .stroke(isSelected ? Color(hex: "#91A8FF") : Color.clear, lineWidth: 1)
-                        )
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .pointerCursor()
-                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-            }
-        }
-        .padding(0.5)
-        .background(RoundedRectangle(cornerRadius: 9.5, style: .continuous).fill(Color(hex: "#222222")))
+        HCSegmented(
+            options: values,
+            isSelected: { abs(speed - $0) < 0.01 },
+            label: { Self.label(for: $0) },
+            select: { speed = $0 }
+        )
     }
 
     static func label(for value: Double) -> String {
@@ -264,6 +238,49 @@ struct ReplyCard<Content: View>: View {
     /// Same look as the streaming reply next to the buddy (App/UI/HCBuddy.swift).
     var body: some View {
         content.hcReplyCard(maxWidth: 360)
+    }
+}
+
+/// The reference segmented control: a dark track, dark segments and a
+/// pale-blue selected segment (Settings › Voice speed, General › Pointing).
+struct HCSegmented<Option: Hashable>: View {
+    let options: [Option]
+    let isSelected: (Option) -> Bool
+    let label: (Option) -> String
+    let select: (Option) -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(options, id: \.self) { option in
+                let selected = isSelected(option)
+                Button {
+                    withAnimation(PipMotion.select) { select(option) }
+                } label: {
+                    Text(label(option))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(selected ? Color(hex: "#090909") : Color(hex: "#8A8A8A"))
+                        .padding(.horizontal, 15)
+                        .frame(height: 27.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8.5, style: .continuous).fill(
+                                selected
+                                    ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "#E2E4FF"), Color(hex: "#D4CAFF")], startPoint: .top, endPoint: .bottom))
+                                    : AnyShapeStyle(Color(hex: "#2D2D2D"))
+                            )
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                                .stroke(selected ? Color(hex: "#91A8FF") : Color.clear, lineWidth: 1)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .pointerCursor()
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
+            }
+        }
+        .padding(0.5)
+        .background(RoundedRectangle(cornerRadius: 9.5, style: .continuous).fill(Color(hex: "#222222")))
     }
 }
 

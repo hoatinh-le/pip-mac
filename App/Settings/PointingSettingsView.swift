@@ -2,8 +2,8 @@
 //  PointingSettingsView.swift
 //  Pip
 //
-//  Settings › General › Pointing precision (M3.5). Plain controls on
-//  purpose: the UI owner restyles and embeds it.
+//  Settings › General › Pointing precision (M3.5), in the reference
+//  Settings style (HCSegmented in a SettingsRow).
 //
 
 import PipCore
@@ -12,19 +12,17 @@ import SwiftUI
 struct PointingSettingsView: View {
     @ObservedObject var settings: PointingSettings
 
+    /// A Settings row in the reference style: title and the current mode's
+    /// explanation on the left, the segmented control on the right.
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Picker("Pointing precision", selection: $settings.precision) {
-                ForEach(PointingPrecision.allCases) { precision in
-                    Text(precision.displayName).tag(precision)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            Text(explanation)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        SettingsRow(title: "Pointing precision", caption: explanation) {
+            HCSegmented(
+                options: PointingPrecision.allCases,
+                isSelected: { $0 == settings.precision },
+                label: { $0.displayName },
+                select: { settings.precision = $0 }
+            )
+            .fixedSize()
         }
     }
 
