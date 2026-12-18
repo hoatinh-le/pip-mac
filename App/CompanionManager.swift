@@ -132,6 +132,7 @@ final class CompanionManager: ObservableObject {
         bindShortcutTransitions()
         // Open the TLS connection to api.anthropic.com early (no key is sent).
         AnthropicClient.warmUpConnection()
+        SpeechRecognitionSettings.shared.warmUpIfInstalled()
         // Load the on-device voice in the background so the first answer starts fast.
         KokoroModelInstaller.shared.warmUpIfInstalled()
 
@@ -374,6 +375,17 @@ final class CompanionManager: ObservableObject {
             // BYOK: without a key there is nothing to ask, so say so instead of
             // recording (M1.4). Checked before the prompt dismissal below, which
             // would otherwise hide this bubble again.
+            // On-Mac speech recognition is the default; the first time, fetch
+            // the Whisper model (Apple Speech covers this one question).
+            let speechRecognition = SpeechRecognitionSettings.shared
+            if speechRecognition.engine == .onThisMac && !speechRecognition.isModelInstalled {
+                switch speechRecognition.modelState {
+                case .notInstalled, .failed: speechRecognition.installSelectedModel()
+                default: break
+                }
+                showCursorBubble("downloading my ears… one sec", isError: false)
+            }
+
             if !ProviderRegistry.shared.canAnswer {
                 let hint = LocalProviderSettings.shared.useLocalProvider ? PipError.localModelMissing : PipError.missingKey
                 showCursorBubble(hint.userFacingLine, isError: false)

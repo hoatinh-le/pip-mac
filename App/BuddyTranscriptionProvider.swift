@@ -7,6 +7,7 @@
 
 import AVFoundation
 import Foundation
+import PipCore
 
 protocol BuddyStreamingTranscriptionSession: AnyObject {
     var finalTranscriptFallbackDelaySeconds: TimeInterval { get }
@@ -34,6 +35,18 @@ enum BuddyTranscriptionProviderFactory {
         case assemblyAI = "assemblyai"
         case openAI = "openai"
         case appleSpeech = "apple"
+    }
+
+    /// Whisper on this Mac when it is chosen and installed (M2.4, the
+    /// default); otherwise Apple Speech (or a provider set in Info.plist).
+    static func currentProvider() -> any BuddyTranscriptionProvider {
+        if SpeechRecognitionSettings.shared.usesWhisperNow {
+            return WhisperKitTranscriptionProvider()
+        }
+        if SpeechRecognitionSettings.shared.engine == .apple {
+            return AppleSpeechTranscriptionProvider()
+        }
+        return resolveProvider()
     }
 
     static func makeDefaultProvider() -> any BuddyTranscriptionProvider {

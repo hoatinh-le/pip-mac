@@ -423,6 +423,11 @@ struct VoiceSettingsView: View {
                 }
                 .padding(.vertical, 10)
             }
+
+            SettingsSection("Speech recognition") {
+                SpeechRecognitionSettingsView(settings: SpeechRecognitionSettings.shared)
+                    .padding(.vertical, 8)
+            }
         }
     }
 
