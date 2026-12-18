@@ -32,8 +32,8 @@ final class MenuBarPanelManager: NSObject {
     private var dismissPanelObserver: NSObjectProtocol?
 
     private let companionManager: CompanionManager
-    private let panelWidth: CGFloat = PipLayout.panelWidth
-    private let panelHeight: CGFloat = 380
+    private let panelWidth: CGFloat = HC.Metrics.homeWidth
+    private let panelHeight: CGFloat = CompanionPanelView.panelHeight
 
     init(companionManager: CompanionManager) {
         self.companionManager = companionManager
@@ -131,10 +131,22 @@ final class MenuBarPanelManager: NSObject {
             createPanel()
         }
 
-        positionPanelBelowStatusItem()
+        positionPanelAtTopOfScreen()
 
-        panel?.makeKeyAndOrderFront(nil)
-        panel?.orderFrontRegardless()
+        // Drop in from the top edge, like the notch panel.
+        if let panel {
+            let finalFrame = panel.frame
+            panel.alphaValue = 0
+            panel.setFrame(finalFrame.offsetBy(dx: 0, dy: 14), display: false)
+            panel.makeKeyAndOrderFront(nil)
+            panel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.22
+                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
+                panel.animator().alphaValue = 1
+                panel.animator().setFrame(finalFrame, display: true)
+            }
+        }
         installClickOutsideMonitor()
     }
 
@@ -160,7 +172,8 @@ final class MenuBarPanelManager: NSObject {
         )
 
         menuBarPanel.isFloatingPanel = true
-        menuBarPanel.level = .floating
+        // Above the menu bar, so the panel can hang from the top edge.
+        menuBarPanel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)
         menuBarPanel.isOpaque = false
         menuBarPanel.backgroundColor = .clear
         menuBarPanel.hasShadow = false
@@ -175,21 +188,18 @@ final class MenuBarPanelManager: NSObject {
         panel = menuBarPanel
     }
 
-    private func positionPanelBelowStatusItem() {
+    /// Top-centre of the screen that holds the menu bar icon, flush with the
+    /// top edge (over the notch), like the notch panel it imitates.
+    private func positionPanelAtTopOfScreen() {
         guard let panel else { return }
-        guard let buttonWindow = statusItem?.button?.window else { return }
+        let screen = statusItem?.button?.window?.screen ?? NSScreen.main
+        guard let screenFrame = screen?.frame else { return }
 
-        let statusItemFrame = buttonWindow.frame
-        let gapBelowMenuBar: CGFloat = 4
-
-        // Calculate the panel's content height from the hosting view's fitting size
-        // so the panel snugly wraps the SwiftUI content instead of using a fixed height.
         let fittingSize = panel.contentView?.fittingSize ?? CGSize(width: panelWidth, height: panelHeight)
-        let actualPanelHeight = fittingSize.height
+        let actualPanelHeight = max(fittingSize.height, panelHeight)
 
-        // Horizontally center the panel beneath the status item icon
-        let panelOriginX = statusItemFrame.midX - (panelWidth / 2)
-        let panelOriginY = statusItemFrame.minY - actualPanelHeight - gapBelowMenuBar
+        let panelOriginX = screenFrame.midX - (panelWidth / 2)
+        let panelOriginY = screenFrame.maxY - actualPanelHeight
 
         panel.setFrame(
             NSRect(x: panelOriginX, y: panelOriginY, width: panelWidth, height: actualPanelHeight),

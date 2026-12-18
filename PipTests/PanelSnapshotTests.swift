@@ -2,9 +2,8 @@
 //  PanelSnapshotTests.swift
 //  PipTests
 //
-//  Renders the menu-bar panel to a PNG for design review (compare with the
-//  references named in docs/ui-spec.md §4.1). Skipped unless the environment
-//  variable PIP_SNAPSHOT_DIR is set, e.g.:
+//  Renders the Home panel to a PNG for design review against the reference
+//  captures. Skipped unless PIP_SNAPSHOT_DIR is set, e.g.:
 //
 //      TEST_RUNNER_PIP_SNAPSHOT_DIR=/tmp xcodebuild test -scheme Pip \
 //          -only-testing:PipTests/PanelSnapshotTests
@@ -18,16 +17,62 @@ import Testing
 @MainActor
 struct PanelSnapshotTests {
 
+    @Test func greetingFollowsTheClock() {
+        func date(hour: Int) -> Date {
+            Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: Date())!
+        }
+        #expect(CompanionPanelView.greetingText(for: date(hour: 9), fullName: "Hoa Tinh") == "Morning, Hoa.")
+        #expect(CompanionPanelView.greetingText(for: date(hour: 15), fullName: "Hoa Tinh") == "Afternoon, Hoa.")
+        #expect(CompanionPanelView.greetingText(for: date(hour: 19), fullName: "") == "Evening.")
+        #expect(CompanionPanelView.greetingText(for: date(hour: 2), fullName: "Sam") == "Hi, Sam.")
+        #expect(CompanionPanelView.greetingText(for: date(hour: 15), fullName: "hoa-tinh") == "Afternoon, Hoa.")
+    }
+
+    @Test func shortModelNames() {
+        #expect(CompanionPanelView.shortModelName("claude-sonnet-4-6") == "Sonnet 4.6")
+        #expect(CompanionPanelView.shortModelName("claude-opus-4-1-20250805") == "Opus 4.1")
+        #expect(CompanionPanelView.shortModelName("llama3.2") == "llama3.2")
+    }
+
     @Test func renderPanel() throws {
         guard let snapshotDirectory = ProcessInfo.processInfo.environment["PIP_SNAPSHOT_DIR"] else { return }
         let companionManager = CompanionManager()
         companionManager.refreshAllPermissions()
+        let afternoon = Calendar.current.date(bySettingHour: 15, minute: 0, second: 0, of: Date())!
 
-        let panel = CompanionPanelView(companionManager: companionManager)
-            .environment(\.colorScheme, .dark)
-            .padding(24)
-            .background(Color(white: 0.35))
-        try SnapshotRendering.writePNG(panel, size: CGSize(width: 488, height: 460),
-                                       to: URL(fileURLWithPath: snapshotDirectory).appendingPathComponent("ui-panel.png"))
+        // Same framing as the reference still: exactly the 516 x 403 pt panel,
+        // flush with the top edge, over a neutral backdrop.
+        let variants: [(String, CompanionPanelView.ForcedState?)] = [("ui-panel", nil), ("ui-panel-ready", .ready), ("ui-panel-key", .needsKey)]
+        for (name, state) in variants {
+            let panel = CompanionPanelView(companionManager: companionManager, now: afternoon, forcedState: state)
+                .environment(\.colorScheme, .dark)
+                .frame(width: 516, height: 403, alignment: .top)
+                .background(Color(white: 0.55))
+            try SnapshotRendering.writePNG(panel, size: CGSize(width: 516, height: 403),
+                                           to: URL(fileURLWithPath: snapshotDirectory).appendingPathComponent("\(name).png"))
+        }
+    }
+    @Test func islandBarsStayInRange() {
+        for i in 0..<4 {
+            #expect(NotchIslandView.barHeight(t: 0, index: i, level: 0) == 2)
+            #expect(NotchIslandView.barHeight(t: 1.3, index: i, level: 1) <= 10)
+        }
+        #expect((0...1).contains(NotchIslandView.pulse(t: 0.4, index: 2)))
+    }
+
+    /// Four islands stacked on a grey backdrop, same framing as keep/notch-island-*.png.
+    @Test func renderIslands() throws {
+        guard let snapshotDirectory = ProcessInfo.processInfo.environment["PIP_SNAPSHOT_DIR"] else { return }
+        let states: [NotchIslandState] = [.idle, .listening, .thinking, .speaking]
+        let view = VStack(spacing: 12) {
+            ForEach(states, id: \.title) { state in
+                NotchIslandView(state: state, level: state == .listening ? 0.15 : 0.8, phase: 0.35)
+                    .frame(width: 340, height: 33, alignment: .top)
+            }
+        }
+        .padding(12)
+        .background(Color(white: 0.55))
+        try SnapshotRendering.writePNG(view, size: CGSize(width: 364, height: 4 * 33 + 3 * 12 + 24),
+                                       to: URL(fileURLWithPath: snapshotDirectory).appendingPathComponent("ui-islands.png"))
     }
 }

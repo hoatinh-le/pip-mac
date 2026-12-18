@@ -20,7 +20,19 @@ struct KeychainStore {
     }
 
     /// The store the app uses. Tests use a separate service name.
-    static let appKeys = KeychainStore(service: "io.github.hoatinh-le.pip.apikey")
+    ///
+    /// When the app is only hosting unit tests it must not read the user's real
+    /// key: a fresh debug build has a new code signature, so macOS shows a
+    /// Keychain access prompt that blocks launch until someone answers it.
+    static let appKeys = KeychainStore(
+        service: isHostingTests ? "io.github.hoatinh-le.pip.apikey.test-host" : "io.github.hoatinh-le.pip.apikey"
+    )
+
+    static var isHostingTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            || ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil
+            || NSClassFromString("XCTestCase") != nil
+    }
 
     let service: String
 

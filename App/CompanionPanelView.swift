@@ -2,9 +2,14 @@
 //  CompanionPanelView.swift
 //  Pip
 //
-//  The SwiftUI content hosted inside the menu bar panel. Shows the companion
-//  voice status, push-to-talk shortcut, and quick settings. Designed to feel
-//  like Loom's recording panel — dark, rounded, minimal, and special.
+//  The Home panel that hangs from the top of the screen. Layout copied from
+//  a still 2x capture of the reference notch panel (516 x 403 pt):
+//    top bar      y 6-33.5   dark icon capsule (left), pale-blue action + gear (right)
+//    greeting     y 48       17 pt bold, centred; subtitle 11.5 pt semibold
+//    cream card   y 116.5    345 x 220, inset header strip, text column left,
+//                            a deck of white cards right, one pale-blue button
+//    pills        y 352.5    mint (left), dark status, dark icon cluster (right)
+//  Tokens live in App/UI/HCStyle.swift.
 //
 
 import AVFoundation
@@ -14,637 +19,337 @@ import SwiftUI
 struct CompanionPanelView: View {
     @ObservedObject var companionManager: CompanionManager
     @ObservedObject private var providerSettings = ProviderSettings.shared
+    /// Observed only so the panel refreshes when the local model is toggled.
+    @ObservedObject private var localSettings = LocalProviderSettings.shared
 
     @AppStorage(BuddyPalette.storageKey) private var buddyColorHex: String = BuddyPalette.defaultHex
 
+    /// Fixed clock for snapshot tests; nil means "now".
+    var now: Date? = nil
+
+    /// Snapshot tests force a state; the app always passes nil.
+    enum ForcedState { case ready, needsKey }
+    var forcedState: ForcedState? = nil
+
+    static let panelHeight: CGFloat = 403
+
     private var buddyColor: Color { Color(hex: BuddyPalette.resolvedHex(buddyColorHex)) }
-    private var isSteadyState: Bool { companionManager.hasCompletedOnboarding && companionManager.allPermissionsGranted }
+    private var permissionsOK: Bool { forcedState != nil || companionManager.allPermissionsGranted }
+    private var onboarded: Bool { forcedState != nil || companionManager.hasCompletedOnboarding }
+    private var isSteadyState: Bool { onboarded && permissionsOK }
+    private var needsKey: Bool { forcedState.map { $0 == .needsKey } ?? !ProviderRegistry.shared.canAnswer }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            tabBar
+        ZStack(alignment: .top) {
+            NotchPanelBackground()
 
-            Rectangle()
-                .fill(DS.Colors.borderSubtle.opacity(0.6))
-                .frame(height: 1)
-
-            VStack(alignment: .leading, spacing: 16) {
-                statusRow
-
-                permissionsCopySection
-
-                if companionManager.allPermissionsGranted && providerSettings.anthropicKeyState == .missing {
-                    missingKeyCard
-                }
-
-                if !companionManager.allPermissionsGranted {
-                    settingsSection
-                }
-
-                if !companionManager.hasCompletedOnboarding && companionManager.allPermissionsGranted {
-                    startButton
-                }
-
-                if isSteadyState {
-                    cursorSection
-                    presetAndCursorRow
-                }
+            VStack(spacing: 0) {
+                topBar
+                greeting.padding(.top, 15.5)
+                creamCard.padding(.top, 25.5)
+                bottomPills.padding(.top, 11)
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, PipLayout.panelInset)
-            .padding(.top, 14)
-            .padding(.bottom, 16)
-
-            Rectangle()
-                .fill(DS.Colors.borderSubtle.opacity(0.6))
-                .frame(height: 1)
-
-            footerSection
-                .padding(.horizontal, PipLayout.panelInset)
-                .padding(.vertical, 12)
         }
-        .frame(width: PipLayout.panelWidth)
-        .background(panelBackground)
+        .frame(width: HC.Metrics.homeWidth, height: Self.panelHeight, alignment: .top)
     }
 
-    // MARK: - Tab bar
+    // MARK: - Top bar
 
-    /// Home · Settings (spec U6). Agents arrive in v1; the Settings tab opens
-    /// the Settings window until the in-panel pages land with the notch (M4).
-    private var tabBar: some View {
-        HStack(spacing: 20) {
-            tabButton(title: "Home", systemImage: "house", isActive: true) {}
+    private var topBar: some View {
+        HStack(spacing: 0) {
+            HCIconCapsule(items: [
+                .init(systemImage: companionManager.isClickyCursorEnabled ? "cursorarrow.rays" : "cursorarrow",
+                      help: companionManager.isClickyCursorEnabled ? "Hide Pip's cursor" : "Show Pip's cursor") {
+                    companionManager.setClickyCursorEnabled(!companionManager.isClickyCursorEnabled)
+                },
+                .init(systemImage: "power", help: "Quit Pip") { NSApp.terminate(nil) },
+            ])
 
             Spacer()
 
-            tabButton(title: "Settings", systemImage: "gearshape", isActive: false) {
-                SettingsWindowController.shared.show()
+            Button(needsKey ? "Add key" : modelPillTitle) {
+                SettingsWindowController.shared.show(pane: .providers, openPasteKeySheet: needsKey)
             }
+            .buttonStyle(HCPrimaryCapsuleStyle())
+            .help("Provider and model")
+            .padding(.trailing, 6.5)
 
-            CloseCircleButton(size: 20) {
-                NotificationCenter.default.post(name: .clickyDismissPanel, object: nil)
-            }
+            HCGearButton { SettingsWindowController.shared.show() }
         }
-        .padding(.horizontal, PipLayout.panelInset)
-        .frame(height: 44)
+        .padding(.horizontal, HC.Metrics.homeSideInset)
+        .padding(.top, 6)
+        .frame(height: 33.5, alignment: .top)
     }
 
-    private func tabButton(title: String, systemImage: String, isActive: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                HStack(spacing: 6) {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 13, weight: .medium))
-                    Text(title)
-                        .font(PipType.bodyEmph)
-                }
-                .foregroundColor(isActive ? DS.Colors.textOnBlack : DS.Colors.textSecondary)
+    private var modelPillTitle: String {
+        if forcedState == nil, localSettings.useLocalProvider {
+            return localSettings.selectedModelID.isEmpty ? "Local" : localSettings.selectedModelID
+        }
+        return Self.shortModelName(providerSettings.selectedModelDisplayName)
+    }
 
-                Capsule()
-                    .fill(isActive ? buddyColor : Color.clear)
-                    .frame(width: 16, height: 2)
+    // MARK: - Greeting
+
+    private var greeting: some View {
+        VStack(spacing: 7) {
+            Text(Self.greetingText(for: now ?? Date()))
+                .font(HC.Fonts.greeting)
+                .foregroundColor(HC.Colors.greeting)
+            Text(subtitleText)
+                .font(HC.Fonts.subtitle)
+                .foregroundColor(HC.Colors.subtitle)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+    }
+
+    static func greetingText(for date: Date, fullName: String = NSFullUserName()) -> String {
+        let hour = Calendar.current.component(.hour, from: date)
+        let part: String
+        switch hour {
+        case 5..<12: part = "Morning"
+        case 12..<17: part = "Afternoon"
+        case 17..<22: part = "Evening"
+        default: part = "Hi"
+        }
+        // "Hoa Tinh" and "hoa-tinh" both become "Hoa".
+        let firstWord = fullName.split(whereSeparator: { $0 == " " || $0 == "-" || $0 == "." || $0 == "_" }).first.map(String.init) ?? ""
+        let firstName = firstWord.prefix(1).uppercased() + firstWord.dropFirst()
+        return firstName.isEmpty ? "\(part)." : "\(part), \(firstName)."
+    }
+
+    /// "claude-sonnet-4-6" -> "Sonnet 4.6"; anything else passes through.
+    static func shortModelName(_ name: String) -> String {
+        let parts = name.lowercased().split(separator: "-")
+        guard parts.first == "claude", parts.count >= 2 else { return name }
+        let family = parts[1].prefix(1).uppercased() + parts[1].dropFirst()
+        let version = parts.dropFirst(2).prefix(while: { $0.allSatisfy(\.isNumber) && $0.count <= 2 }).joined(separator: ".")
+        return version.isEmpty ? family : "\(family) \(version)"
+    }
+
+    private var subtitleText: String {
+        if !permissionsOK { return "\(missingPermissionCount) permissions to go" }
+        if !onboarded { return "Ready when you are" }
+        if needsKey { return "One key and we're off" }
+        switch companionManager.voiceState {
+        case .idle: return "Ask about anything on screen"
+        case .listening: return "Listening…"
+        case .processing: return "Thinking…"
+        case .responding: return "Speaking…"
+        }
+    }
+
+    private var missingPermissionCount: Int {
+        [companionManager.hasMicrophonePermission,
+         companionManager.hasAccessibilityPermission,
+         companionManager.hasScreenRecordingPermission,
+         companionManager.hasScreenContentPermission].filter { !$0 }.count
+    }
+
+    // MARK: - Cream card
+
+    private var creamCard: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                Text("Pip").foregroundColor(HC.Colors.creamHeaderText)
+                Text("·").foregroundColor(HC.Colors.creamHeaderMuted)
+                Text(cardStatus).foregroundColor(HC.Colors.creamHeaderMuted).fontWeight(.regular)
+            }
+            .font(HC.Fonts.creamHeader)
+            .frame(maxWidth: .infinity)
+            .frame(height: 25)
+            .background(HC.Colors.creamHeader)
+            .overlay(alignment: .bottom) { Rectangle().fill(HC.Colors.creamStroke).frame(height: 1) }
+
+            ZStack(alignment: .topLeading) {
+                textColumn
+                    .padding(.leading, 16.5)
+                    .padding(.top, 33.25)
+                deck
+                    .padding(.leading, 154.5)
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(height: 153, alignment: .top)
+
+            Button(action: primaryAction) {
+                HStack(spacing: 6) {
+                    Image(systemName: primaryIcon).font(.system(size: 11, weight: .semibold))
+                    Text(primaryTitle)
+                }
+                .font(.system(size: 12, weight: .semibold))
+            }
+            .buttonStyle(HCPrimaryCapsuleStyle(height: 28, textColor: .black))
+            .padding(.bottom, 4.5)
+            .frame(maxWidth: .infinity)
+        }
+        .frame(width: 335.5, height: 210.5, alignment: .top)
+        .background(
+            ZStack {
+                HC.Colors.cream
+                DotGrid(color: HC.Colors.creamDot, pitch: 11.25, dotSize: 1.5, origin: CGPoint(x: 11, y: 10.5))
+            }
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        // The cream sheet sits in a 4.5 pt dark bezel, like the reference.
+        .padding(4.5)
+        .background(RoundedRectangle(cornerRadius: 11.5, style: .continuous).fill(Color(hex: "#242424")))
+        .overlay(
+            RoundedRectangle(cornerRadius: 11.5, style: .continuous)
+                .stroke(Color(hex: "#3B3B3B"), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.4), radius: 10, x: 0, y: 4)
+    }
+
+    private var cardStatus: String {
+        if !permissionsOK { return "\(missingPermissionCount) to grant" }
+        if !onboarded { return "all granted" }
+        if needsKey { return "needs a key" }
+        return "ready"
+    }
+
+    // Left column: big two-line headline, one grey line, a row of round icons.
+    private var textColumn: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(headline)
+                .font(HC.Fonts.creamHeadline)
+                .foregroundColor(HC.Colors.creamText)
+                .lineSpacing(0.5)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(bodyLine)
+                .font(HC.Fonts.creamBody)
+                .foregroundColor(HC.Colors.creamSecondary)
+                .padding(.top, 6)
+            HStack(spacing: 6) {
+                capabilityDot("mic.fill", on: companionManager.hasMicrophonePermission || forcedState != nil, help: "Microphone")
+                capabilityDot("eye.fill", on: companionManager.hasScreenRecordingPermission || forcedState != nil, help: "Screen")
+                capabilityDot("speaker.wave.2.fill", on: true, help: "Voice")
             }
             .padding(.top, 8)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .pointerCursor()
+        .frame(width: 140, alignment: .leading)
     }
 
-    // MARK: - Status
-
-    private var statusRow: some View {
-        HStack(spacing: 8) {
-            StatusDot(color: statusDotColor)
-            Text(statusText)
-                .font(PipType.footnote)
-                .foregroundColor(DS.Colors.textOnBlack)
-            Spacer()
-        }
-        .frame(height: 20)
+    private var headline: String {
+        if !permissionsOK { return "Let Pip see\nand hear" }
+        if !onboarded { return "You're all\nset up" }
+        if needsKey { return "Add your\nAnthropic key" }
+        return "Point, ask,\nI'll answer"
     }
 
-    // MARK: - Permissions Copy
+    private var bodyLine: String {
+        if !permissionsOK { return "Only while you hold the keys." }
+        if !onboarded { return "Hit Start to meet Pip." }
+        if needsKey { return "About 1¢ a question." }
+        return "Hold ⌃ + ⌥ and talk."
+    }
 
-    @ViewBuilder
-    private var permissionsCopySection: some View {
-        if isSteadyState {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Text("Hold")
-                    KeycapChip(glyph: "⌃", word: "control")
-                    Text("+")
-                    KeycapChip(glyph: "⌥", word: "option")
-                    Text("to talk.")
-                }
-                .font(PipType.bodyEmph)
-                .foregroundColor(DS.Colors.textOnBlack)
+    private func capabilityDot(_ symbol: String, on: Bool, help: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 7.5, weight: .bold))
+            .foregroundColor(on ? Color(hex: "#1F1F1F") : Color(hex: "#B0B0B0"))
+            .frame(width: 16, height: 16)
+            .background(Circle().fill(Color.white))
+            .overlay(Circle().stroke(Color.black.opacity(0.06), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.08), radius: 1, x: 0, y: 0.5)
+            .help(help)
+    }
 
-                Text("Ask out loud. Pip looks at your screen and answers.")
-                    .font(PipType.footnote)
-                    .foregroundColor(DS.Colors.textSecondary)
+    // MARK: Deck of white cards
+
+    /// Front card 181 x 104 with two cards behind it peeking 25 and 13 pt above it.
+    private var deck: some View {
+        ZStack(alignment: .topLeading) {
+            deckSheet(color: Color(hex: "#E9E9E9"))
+                .frame(width: 151, height: 60)
+                .offset(x: 24.5, y: 0)
+            deckSheet(color: Color(hex: "#EEEEEE"))
+                .frame(width: 170, height: 70)
+                .offset(x: 6, y: 11.5)
+            frontCard
+                .frame(width: 181, height: 104)
+                .offset(x: 0, y: 24)
+        }
+        .frame(width: 181, height: 128, alignment: .topLeading)
+    }
+
+    private func deckSheet(color: Color) -> some View {
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .fill(color)
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color(hex: "#D8D8D8"), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.06), radius: 2, x: 0, y: 1)
+    }
+
+    private var frontCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                Image(systemName: isSteadyState ? "cursorarrow" : "lock.fill")
+                    .font(.system(size: 8, weight: .bold))
+                Text(isSteadyState ? "CURSOR" : "PERMISSIONS")
+                    .font(HC.Fonts.paperLabel)
+                    .tracking(0.6)
             }
+            .foregroundColor(Color(hex: "#666666"))
+            .padding(.horizontal, 18)
             .frame(maxWidth: .infinity, alignment: .leading)
-        } else if companionManager.allPermissionsGranted {
-            Text("You're all set. Hit Start to meet Pip.")
-                .font(PipType.footnote)
-                .foregroundColor(DS.Colors.textSecondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else if companionManager.hasCompletedOnboarding {
-            // Permissions were revoked after onboarding — tell user to re-grant
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Permissions needed")
-                    .font(PipType.bodyEmph)
-                    .foregroundColor(DS.Colors.textOnBlack)
+            .frame(height: 19)
+            .background(Color(hex: "#E4E4E4"))
 
-                Text("Some permissions were revoked. Grant all four below to keep using Pip.")
-                    .font(PipType.caption)
-                    .foregroundColor(DS.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            Group {
+                if isSteadyState { cursorPicker } else { permissionList }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Hi, I'm Pip.")
-                    .font(PipType.headline)
-                    .foregroundColor(DS.Colors.textOnBlack)
-
-                Text("An AI buddy that lives next to your cursor. Hold Control+Option, ask out loud, and I'll look at your screen and help.")
-                    .font(PipType.caption)
-                    .foregroundColor(DS.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Text("Nothing runs in the background. Pip only takes a screenshot while you hold the shortcut, and sends it only to the AI provider you choose.")
-                    .font(PipType.caption)
-                    .foregroundColor(DS.Colors.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 18)
+            .padding(.top, isSteadyState ? 9 : 5)
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(hex: "#F7F7F7"))
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color(hex: "#D8D8D8"), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.08), radius: 2, x: 0, y: 1)
     }
 
-    // MARK: - Start Button
-
-    @ViewBuilder
-    private var startButton: some View {
-        if !companionManager.hasCompletedOnboarding && companionManager.allPermissionsGranted {
-            Button(action: {
-                companionManager.triggerOnboarding()
-            }) {
-                Text("Start")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(PrimaryPillButtonStyle(height: 34))
-        }
-    }
-
-    // MARK: - Permissions
-
-    private var settingsSection: some View {
-        VStack(spacing: 2) {
-            SectionLabel(title: "Permissions")
-                .padding(.bottom, 6)
-
-            microphonePermissionRow
-
-            accessibilityPermissionRow
-
-            screenRecordingPermissionRow
-
-            if companionManager.hasScreenRecordingPermission {
-                screenContentPermissionRow
-            }
-
-        }
-    }
-
-    private var accessibilityPermissionRow: some View {
-        let isGranted = companionManager.hasAccessibilityPermission
-        return HStack {
-            HStack(spacing: 8) {
-                Image(systemName: "hand.raised")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(isGranted ? DS.Colors.textTertiary : DS.Colors.warning)
-                    .frame(width: 16)
-
-                Text("Accessibility")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(DS.Colors.textSecondary)
-            }
-
-            Spacer()
-
-            if isGranted {
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(DS.Colors.success)
-                        .frame(width: 6, height: 6)
-                    Text("Granted")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(DS.Colors.success)
+    private var cursorPicker: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("Pick the colour\nof my cursor")
+                .font(HC.Fonts.paperBody)
+                .foregroundColor(Color(hex: "#111111"))
+                .lineSpacing(1)
+            HStack(spacing: 5) {
+                ForEach(BuddyPalette.swatches.prefix(4)) { swatch in
+                    swatchButton(hex: swatch.hex, name: swatch.name)
                 }
-            } else {
-                HStack(spacing: 6) {
-                    Button(action: {
-                        // Triggers the system accessibility prompt (AXIsProcessTrustedWithOptions)
-                        // on first attempt, then opens System Settings on subsequent attempts.
-                        WindowPositionManager.requestAccessibilityPermission()
-                    }) {
-                        Text("Grant")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(DS.Colors.textOnLight)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(
-                                Capsule()
-                                    .fill(DS.Colors.pillWhite)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .pointerCursor()
-
-                    Button(action: {
-                        // Reveals the app in Finder so the user can drag it into
-                        // the Accessibility list if it doesn't appear automatically
-                        // (common with unsigned dev builds).
-                        WindowPositionManager.revealAppInFinder()
-                        WindowPositionManager.openAccessibilitySettings()
-                    }) {
-                        Text("Find App")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(DS.Colors.textSecondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(
-                                Capsule()
-                                    .stroke(DS.Colors.borderSubtle, lineWidth: 0.8)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .pointerCursor()
-                }
-            }
-        }
-        .padding(.vertical, 6)
-    }
-
-    private var screenRecordingPermissionRow: some View {
-        let isGranted = companionManager.hasScreenRecordingPermission
-        return HStack {
-            HStack(spacing: 8) {
-                Image(systemName: "rectangle.dashed.badge.record")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(isGranted ? DS.Colors.textTertiary : DS.Colors.warning)
-                    .frame(width: 16)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Screen Recording")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(DS.Colors.textSecondary)
-
-                    Text(isGranted
-                         ? "Only takes a screenshot when you use the hotkey"
-                         : "Quit and reopen after granting")
-                        .font(.system(size: 10))
-                        .foregroundColor(DS.Colors.textTertiary)
-                }
-            }
-
-            Spacer()
-
-            if isGranted {
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(DS.Colors.success)
-                        .frame(width: 6, height: 6)
-                    Text("Granted")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(DS.Colors.success)
-                }
-            } else {
-                Button(action: {
-                    // Triggers the native macOS screen recording prompt on first
-                    // attempt (auto-adds app to the list), then opens System Settings
-                    // on subsequent attempts.
-                    WindowPositionManager.requestScreenRecordingPermission()
-                }) {
-                    Text("Grant")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(DS.Colors.textOnLight)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(
-                            Capsule()
-                                .fill(DS.Colors.accent)
-                        )
-                }
-                .buttonStyle(.plain)
-                .pointerCursor()
-            }
-        }
-        .padding(.vertical, 6)
-    }
-
-    private var screenContentPermissionRow: some View {
-        let isGranted = companionManager.hasScreenContentPermission
-        return HStack {
-            HStack(spacing: 8) {
-                Image(systemName: "eye")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(isGranted ? DS.Colors.textTertiary : DS.Colors.warning)
-                    .frame(width: 16)
-
-                Text("Screen Content")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(DS.Colors.textSecondary)
-            }
-
-            Spacer()
-
-            if isGranted {
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(DS.Colors.success)
-                        .frame(width: 6, height: 6)
-                    Text("Granted")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(DS.Colors.success)
-                }
-            } else {
-                Button(action: {
-                    companionManager.requestScreenContentPermission()
-                }) {
-                    Text("Grant")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(DS.Colors.textOnLight)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(
-                            Capsule()
-                                .fill(DS.Colors.accent)
-                        )
-                }
-                .buttonStyle(.plain)
-                .pointerCursor()
-            }
-        }
-        .padding(.vertical, 6)
-    }
-
-    private var microphonePermissionRow: some View {
-        let isGranted = companionManager.hasMicrophonePermission
-        return HStack {
-            HStack(spacing: 8) {
-                Image(systemName: "mic")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(isGranted ? DS.Colors.textTertiary : DS.Colors.warning)
-                    .frame(width: 16)
-
-                Text("Microphone")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(DS.Colors.textSecondary)
-            }
-
-            Spacer()
-
-            if isGranted {
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(DS.Colors.success)
-                        .frame(width: 6, height: 6)
-                    Text("Granted")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(DS.Colors.success)
-                }
-            } else {
-                Button(action: {
-                    // Triggers the native macOS microphone permission dialog on
-                    // first attempt. If already denied, opens System Settings.
-                    let status = AVCaptureDevice.authorizationStatus(for: .audio)
-                    if status == .notDetermined {
-                        AVCaptureDevice.requestAccess(for: .audio) { _ in }
-                    } else {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    }
-                }) {
-                    Text("Grant")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(DS.Colors.textOnLight)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(
-                            Capsule()
-                                .fill(DS.Colors.accent)
-                        )
-                }
-                .buttonStyle(.plain)
-                .pointerCursor()
-            }
-        }
-        .padding(.vertical, 6)
-    }
-
-    private func permissionRow(
-        label: String,
-        iconName: String,
-        isGranted: Bool,
-        settingsURL: String
-    ) -> some View {
-        HStack {
-            HStack(spacing: 8) {
-                Image(systemName: iconName)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(isGranted ? DS.Colors.textTertiary : DS.Colors.warning)
-                    .frame(width: 16)
-
-                Text(label)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(DS.Colors.textSecondary)
-            }
-
-            Spacer()
-
-            if isGranted {
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(DS.Colors.success)
-                        .frame(width: 6, height: 6)
-                    Text("Granted")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(DS.Colors.success)
-                }
-            } else {
-                Button(action: {
-                    if let url = URL(string: settingsURL) {
-                        NSWorkspace.shared.open(url)
-                    }
-                }) {
-                    Text("Grant")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(DS.Colors.textOnLight)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(
-                            Capsule()
-                                .fill(DS.Colors.accent)
-                        )
-                }
-                .buttonStyle(.plain)
-                .pointerCursor()
-            }
-        }
-        .padding(.vertical, 6)
-    }
-
-
-
-    // MARK: - Show Clicky Cursor Toggle
-
-    private var showClickyCursorToggleRow: some View {
-        HStack {
-            HStack(spacing: 8) {
-                Image(systemName: "cursorarrow")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(DS.Colors.textTertiary)
-                    .frame(width: 16)
-
-                Text("Show Pip")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(DS.Colors.textSecondary)
-            }
-
-            Spacer()
-
-            Toggle("", isOn: Binding(
-                get: { companionManager.isClickyCursorEnabled },
-                set: { companionManager.setClickyCursorEnabled($0) }
-            ))
-            .toggleStyle(.switch)
-            .labelsHidden()
-            .tint(DS.Colors.accent)
-            .scaleEffect(0.8)
-        }
-        .padding(.vertical, 4)
-    }
-
-    private var speechToTextProviderRow: some View {
-        HStack {
-            HStack(spacing: 8) {
-                Image(systemName: "mic.badge.waveform")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(DS.Colors.textTertiary)
-                    .frame(width: 16)
-
-                Text("Speech to Text")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(DS.Colors.textSecondary)
-            }
-
-            Spacer()
-
-            Text(companionManager.buddyDictationManager.transcriptionProviderDisplayName)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(DS.Colors.textTertiary)
-        }
-        .padding(.vertical, 4)
-    }
-
-    // MARK: - Missing Key Card
-
-    /// Shown until an Anthropic key is saved (M1.4, spec U7). Moves into the notch panel in M4.3.
-    private var missingKeyCard: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "key.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(DS.Colors.warning)
-                .frame(width: 20)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Add your Anthropic key to start")
-                    .font(PipType.headline)
-                    .foregroundColor(DS.Colors.textOnBlack)
-
-                Text("Pip uses your own key. You pay Anthropic directly, about 1¢ per question.")
-                    .font(PipType.caption)
-                    .foregroundColor(DS.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 8) {
-                    Button("Add key") {
-                        SettingsWindowController.shared.show(openPasteKeySheet: true)
-                    }
-                    .buttonStyle(PrimaryPillButtonStyle())
-
-                    // Works from M2.3, when local models arrive.
-                    Button("Use local models") {}
-                        .buttonStyle(SecondaryPillButtonStyle())
-                        .disabled(true)
-                        .help("Coming in 0.0.3")
-                }
-                .padding(.top, 6)
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: PipRadius.card, style: .continuous)
-                .fill(DS.Colors.surface1)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: PipRadius.card, style: .continuous)
-                .stroke(DS.Colors.warning.opacity(0.4), lineWidth: 1)
-        )
-    }
-
-    // MARK: - Cursor colour
-
-    /// Six swatch tiles + Custom (decision D4). The choice is stored as hex in
-    /// UserDefaults and read by the overlay triangle and the pointer bubble.
-    private var cursorSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(title: "Cursor")
-
-            HStack(spacing: 8) {
-                ForEach(BuddyPalette.swatches) { swatch in
-                    cursorTile(color: Color(hex: swatch.hex), isSelected: BuddyPalette.resolvedHex(buddyColorHex) == swatch.hex) {
-                        buddyColorHex = swatch.hex
-                    }
-                    .help(swatch.name)
-                }
-
-                customColorTile
+                customSwatch
             }
         }
     }
 
-    private func cursorTile(color: Color, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func swatchButton(hex: String, name: String) -> some View {
+        let color = Color(hex: hex)
+        let isSelected = BuddyPalette.resolvedHex(buddyColorHex) == hex
+        return Button {
+            withAnimation(PipMotion.select) { buddyColorHex = hex }
+        } label: {
             Triangle()
                 .fill(color)
-                .frame(width: 16, height: 16)
+                .frame(width: 9, height: 9)
                 .rotationEffect(.degrees(-35))
-                .shadow(color: color.opacity(0.7), radius: 6)
-                .frame(width: 48, height: 40)
-                .background(
-                    RoundedRectangle(cornerRadius: PipRadius.panel, style: .continuous)
-                        .fill(isSelected ? color.opacity(0.12) : DS.Colors.surface1)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: PipRadius.panel, style: .continuous)
-                        .stroke(isSelected ? color : DS.Colors.borderSubtle, lineWidth: isSelected ? 2 : 1)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: PipRadius.panel))
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(isSelected ? color.opacity(0.16) : Color.white))
+                .overlay(Circle().stroke(isSelected ? color : Color(hex: "#DDDDDD"), lineWidth: isSelected ? 1.5 : 0.5))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .pointerCursor()
+        .help(name)
+        .accessibilityLabel("\(name) cursor")
     }
 
     private var isCustomColorSelected: Bool {
-        !BuddyPalette.swatches.contains { $0.hex == BuddyPalette.resolvedHex(buddyColorHex) }
+        !BuddyPalette.swatches.prefix(4).contains { $0.hex == BuddyPalette.resolvedHex(buddyColorHex) }
     }
 
-    private var customColorTile: some View {
+    private var customSwatch: some View {
         ColorPicker(
             selection: Binding(
                 get: { buddyColor },
@@ -653,136 +358,154 @@ struct CompanionPanelView: View {
                 }
             ),
             supportsOpacity: false
-        ) {
-            Text("Custom")
-        }
+        ) { Text("Custom") }
         .labelsHidden()
-        .frame(width: 48, height: 40)
-        .background(
-            RoundedRectangle(cornerRadius: PipRadius.panel, style: .continuous)
-                .fill(DS.Colors.surface1)
-        )
+        .frame(width: 22, height: 22)
         .overlay(
-            RoundedRectangle(cornerRadius: PipRadius.panel, style: .continuous)
-                .stroke(isCustomColorSelected ? buddyColor : DS.Colors.borderSubtle, lineWidth: isCustomColorSelected ? 2 : 1)
+            Circle().stroke(isCustomColorSelected ? buddyColor : Color.clear, lineWidth: 1.5).allowsHitTesting(false)
         )
         .help("Custom colour")
     }
 
-    // MARK: - Preset chip + cursor pill
-
-    private var presetAndCursorRow: some View {
-        HStack {
-            Button(action: {
-                SettingsWindowController.shared.show()
-            }) {
-                HStack(spacing: 6) {
-                    Text("One key · Anthropic · \(providerSettings.selectedModelDisplayName)")
-                        .font(PipType.footnote)
-                        .lineLimit(1)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
+    private var permissionList: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            permissionRow("Microphone", granted: companionManager.hasMicrophonePermission) {
+                if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+                    AVCaptureDevice.requestAccess(for: .audio) { _ in }
+                } else if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
+                    NSWorkspace.shared.open(url)
                 }
-                .foregroundColor(DS.Colors.textOnBlack)
-                .padding(.horizontal, 10)
-                .frame(height: 24)
-                .background(Capsule(style: .continuous).fill(DS.Colors.surface2))
-                .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
-            .pointerCursor()
-            .help("Provider and model (Settings › Providers & Keys)")
+            permissionRow("Accessibility", granted: companionManager.hasAccessibilityPermission) {
+                WindowPositionManager.requestAccessibilityPermission()
+            }
+            permissionRow("Screen Recording", granted: companionManager.hasScreenRecordingPermission) {
+                WindowPositionManager.requestScreenRecordingPermission()
+            }
+            permissionRow("Screen Content", granted: companionManager.hasScreenContentPermission) {
+                companionManager.requestScreenContentPermission()
+            }
+        }
+    }
 
-            Spacer()
+    private func permissionRow(_ title: String, granted: Bool, grant: @escaping () -> Void) -> some View {
+        HStack(spacing: 4) {
+            Text(title)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundColor(Color(hex: "#111111"))
+            Spacer(minLength: 2)
+            if granted {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(Color(hex: "#2DA44E"))
+                    .accessibilityLabel("Granted")
+            } else {
+                Button("Grant", action: grant)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 6)
+                    .frame(height: 14)
+                    .background(Capsule().fill(Color(hex: "#1F1F1F")))
+                    .pointerCursor()
+            }
+        }
+        .frame(height: 17)
+    }
 
-            Button(companionManager.isClickyCursorEnabled ? "Hide cursor" : "Show cursor") {
+    // MARK: Primary action (pale-blue button at the card's foot)
+
+    private var primaryTitle: String {
+        if !permissionsOK { return "Grant access" }
+        if !onboarded { return "Start" }
+        if needsKey { return "Add key" }
+        return "Settings"
+    }
+
+    private var primaryIcon: String {
+        if !permissionsOK { return "lock.open.fill" }
+        if !onboarded { return "play.fill" }
+        if needsKey { return "key.fill" }
+        return "slider.horizontal.3"
+    }
+
+    private func primaryAction() {
+        if !permissionsOK {
+            if !companionManager.hasAccessibilityPermission {
+                WindowPositionManager.requestAccessibilityPermission()
+            } else if !companionManager.hasScreenRecordingPermission {
+                WindowPositionManager.requestScreenRecordingPermission()
+            } else if !companionManager.hasScreenContentPermission {
+                companionManager.requestScreenContentPermission()
+            } else {
+                AVCaptureDevice.requestAccess(for: .audio) { _ in }
+            }
+        } else if !onboarded {
+            companionManager.triggerOnboarding()
+        } else if needsKey {
+            SettingsWindowController.shared.show(pane: .providers, openPasteKeySheet: true)
+        } else {
+            SettingsWindowController.shared.show()
+        }
+    }
+
+    // MARK: - Bottom pills
+
+    private var bottomPills: some View {
+        HStack(spacing: 12) {
+            Button {
                 companionManager.setClickyCursorEnabled(!companionManager.isClickyCursorEnabled)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: companionManager.isClickyCursorEnabled ? "eye.slash" : "eye")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(companionManager.isClickyCursorEnabled ? "Hide Pip" : "Show Pip")
+                }
             }
-            .buttonStyle(SecondaryPillButtonStyle())
-        }
-    }
+            .buttonStyle(HCPillStyle(kind: .mint))
 
-    // MARK: - Footer
-
-    private var footerSection: some View {
-        HStack {
-            Text("v\(AppVersion.displayString)")
-                .font(PipType.caption)
-                .monospacedDigit()
-                .foregroundColor(DS.Colors.textTertiary)
+            statusPill
 
             Spacer()
 
-            Button(action: {
-                NSApp.terminate(nil)
-            }) {
-                HStack(spacing: 6) {
-                    Image(systemName: "power")
-                        .font(.system(size: 11, weight: .medium))
-                    Text("Quit Pip")
-                        .font(PipType.footnote)
+            Button {
+                SettingsWindowController.shared.show(pane: .voice)
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "waveform")
+                    Image(systemName: "mic.fill")
+                    Image(systemName: "plus")
                 }
-                .foregroundColor(DS.Colors.textSecondary)
+                .font(.system(size: 11.5, weight: .semibold))
             }
-            .buttonStyle(.plain)
-            .pointerCursor()
+            .buttonStyle(HCPillStyle(kind: .dark))
+            .help("Voice settings")
         }
+        .padding(.horizontal, 19.5)
     }
 
-    // MARK: - Visual Helpers
-
-    private var panelBackground: some View {
-        UnevenRoundedRectangle(
-            topLeadingRadius: PipRadius.panel,
-            bottomLeadingRadius: PipRadius.sheet,
-            bottomTrailingRadius: PipRadius.sheet,
-            topTrailingRadius: PipRadius.panel,
-            style: .continuous
-        )
-        .fill(DS.Colors.notch)
-        .shadow(color: Color.black.opacity(0.5), radius: 20, x: 0, y: 10)
+    /// Dark capsule with a coloured ring + text ("Back in 6h 50m" in the reference).
+    private var statusPill: some View {
+        let (text, color): (String, Color) = {
+            if !permissionsOK || !onboarded { return ("Setup", Color(hex: "#FF9F0A")) }
+            if needsKey { return ("No key yet", Color(hex: "#FF3B30")) }
+            switch companionManager.voiceState {
+            case .idle: return ("Ready", Color(hex: "#30D158"))
+            case .listening: return ("Listening", HC.Colors.islandListening)
+            case .processing: return ("Thinking", HC.Colors.islandThinking)
+            case .responding: return ("Speaking", HC.Colors.islandSpeaking)
+            }
+        }()
+        return HStack(spacing: 8) {
+            Circle()
+                .stroke(color, lineWidth: 2)
+                .frame(width: 13, height: 13)
+            Text(text).foregroundColor(color)
+        }
+        .font(HC.Fonts.pill)
+        .padding(.horizontal, 12)
+        .frame(height: 32.5)
+        .background(Capsule(style: .continuous).fill(Color(hex: "#222222")))
+        .overlay(Capsule(style: .continuous).stroke(Color(hex: "#3A3A3A"), lineWidth: 1))
     }
-
-    private var statusDotColor: Color {
-        if !companionManager.isOverlayVisible {
-            return DS.Colors.textTertiary
-        }
-        if !companionManager.allPermissionsGranted || providerSettings.anthropicKeyState == .missing {
-            return DS.Colors.warning
-        }
-        switch companionManager.voiceState {
-        case .idle:
-            return DS.Colors.success
-        case .listening:
-            return DS.Colors.islandListening
-        case .processing:
-            return DS.Colors.islandThinking
-        case .responding:
-            return DS.Colors.islandSpeaking
-        }
-    }
-
-    private var statusText: String {
-        if !companionManager.hasCompletedOnboarding || !companionManager.allPermissionsGranted {
-            return "Needs setup"
-        }
-        if providerSettings.anthropicKeyState == .missing {
-            return "Needs a key"
-        }
-        if !companionManager.isOverlayVisible {
-            return "Cursor hidden"
-        }
-        switch companionManager.voiceState {
-        case .idle:
-            return "Ready"
-        case .listening:
-            return "Listening"
-        case .processing:
-            return "Thinking"
-        case .responding:
-            return "Speaking"
-        }
-    }
-
 }
-
