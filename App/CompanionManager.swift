@@ -363,13 +363,20 @@ final class CompanionManager: ObservableObject {
 
             // Warm up the connection while the user is still talking, so the
             // request starts faster on key-up.
-            AnthropicClient.warmUpConnection()
+            let localProviderSettings = LocalProviderSettings.shared
+            if localProviderSettings.useLocalProvider {
+                // Load the local model while the user is still talking.
+                localProviderSettings.makeClient().warmUp(modelID: localProviderSettings.selectedModelID)
+            } else {
+                AnthropicClient.warmUpConnection()
+            }
 
             // BYOK: without a key there is nothing to ask, so say so instead of
             // recording (M1.4). Checked before the prompt dismissal below, which
             // would otherwise hide this bubble again.
-            if providerSettings.anthropicKeyForRequest == nil {
-                showCursorBubble(PipError.missingKey.userFacingLine, isError: false)
+            if !ProviderRegistry.shared.canAnswer {
+                let hint = LocalProviderSettings.shared.useLocalProvider ? PipError.localModelMissing : PipError.missingKey
+                showCursorBubble(hint.userFacingLine, isError: false)
                 return
             }
 

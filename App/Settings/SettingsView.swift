@@ -199,10 +199,8 @@ struct ProvidersView: View {
             }
 
             SettingsSection("On this Mac") {
-                SettingsRow(title: "Local (Ollama / LM Studio)", caption: "Coming in the next version") {
-                    StatusDot(color: DS.Colors.textTertiary)
-                }
-                .opacity(0.6)
+                LocalProviderSettingsView(settings: LocalProviderSettings.shared)
+                    .padding(.vertical, 8)
             }
 
             SettingsFootnote(text: "Keys are stored in your Mac's Keychain and only sent to the provider they belong to. Pip has no server of its own and sends no telemetry.")

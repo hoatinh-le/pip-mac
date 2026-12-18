@@ -22,6 +22,10 @@ public enum PipError: Error, Equatable, Sendable {
     case offline
     /// No data arrived for 20 seconds.
     case timedOut
+    /// The local AI server (Ollama / LM Studio) is not running or not reachable.
+    case localServerUnreachable
+    /// The chosen local model is not installed on the server.
+    case localModelMissing
     /// Anything else (e.g. HTTP 400).
     case unexpected(statusCode: Int?)
 
@@ -33,6 +37,8 @@ public enum PipError: Error, Equatable, Sendable {
         case .providerBusy: return "anthropic is busy, try again"
         case .offline: return "no internet?"
         case .timedOut: return "that took too long"
+        case .localServerUnreachable: return "can't reach your local ai. is it running?"
+        case .localModelMissing: return "that model isn't on this mac, check settings"
         case .unexpected: return "something went wrong, try again"
         }
     }
