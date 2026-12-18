@@ -10,6 +10,7 @@
 		AA00BB032F6500030039DA55 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = AA00BB022F6500020039DA55 /* Sparkle */; };
 		C0DE00000000000000000003 /* PipCore in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE00000000000000000002 /* PipCore */; };
 		F1A0D1000000000000000003 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = F1A0D1000000000000000002 /* FluidAudio */; };
+		F1A0D2000000000000000003 /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = F1A0D2000000000000000002 /* WhisperKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -62,6 +63,7 @@
 				AA00BB032F6500030039DA55 /* Sparkle in Frameworks */,
 				C0DE00000000000000000003 /* PipCore in Frameworks */,
 				F1A0D1000000000000000003 /* FluidAudio in Frameworks */,
+				F1A0D2000000000000000003 /* WhisperKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -134,6 +136,7 @@
 				AA00BB022F6500020039DA55 /* Sparkle */,
 				C0DE00000000000000000002 /* PipCore */,
 				F1A0D1000000000000000002 /* FluidAudio */,
+				F1A0D2000000000000000002 /* WhisperKit */,
 			);
 			productName = Pip;
 			productReference = 28F22CBF2F56440300A0FC59 /* Pip.app */;
@@ -221,6 +224,7 @@
 				AA00BB012F6500010039DA55 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				C0DE00000000000000000001 /* XCLocalSwiftPackageReference "Packages/PipCore" */,
 				F1A0D1000000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */,
+				F1A0D2000000000000000001 /* XCRemoteSwiftPackageReference "WhisperKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 28F22CC02F56440300A0FC59 /* Products */;
@@ -611,6 +615,14 @@
 				version = 0.18.7;
 			};
 		};
+		F1A0D2000000000000000001 /* XCRemoteSwiftPackageReference "WhisperKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/argmaxinc/WhisperKit";
+			requirement = {
+				kind = exactVersion;
+				version = 1.2.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -628,6 +640,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = F1A0D1000000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */;
 			productName = FluidAudio;
+		};
+		F1A0D2000000000000000002 /* WhisperKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F1A0D2000000000000000001 /* XCRemoteSwiftPackageReference "WhisperKit" */;
+			productName = WhisperKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
