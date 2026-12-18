@@ -12,6 +12,7 @@ import SwiftUI
 
 enum SettingsPane: String, CaseIterable, Identifiable {
     case providers
+    case general
     case voice
     case debug
     case about
@@ -21,19 +22,52 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .providers: return "Providers & Keys"
+        case .general: return "General"
         case .voice: return "Voice"
         case .debug: return "Debug"
         case .about: return "About"
         }
     }
 
+    var subtitle: String {
+        switch self {
+        case .providers: return "Where Pip's answers come from. Your keys stay on this Mac."
+        case .general: return "How Pip behaves on your Mac."
+        case .voice: return "How Pip speaks and listens. Changes apply from the next reply."
+        case .debug: return "Try every error line without touching your key."
+        case .about: return "Version, source code and credits."
+        }
+    }
+
     var systemImageName: String {
         switch self {
-        case .providers: return "key"
-        case .voice: return "speaker.wave.2"
-        case .debug: return "ladybug"
-        case .about: return "info.circle"
+        case .providers: return "key.fill"
+        case .general: return "asterisk"
+        case .voice: return "waveform"
+        case .debug: return "ladybug.fill"
+        case .about: return "info"
         }
+    }
+
+    /// Sidebar groups: (header, panes). The first group has no header.
+    static let groups: [(String?, [SettingsPane])] = [
+        (nil, [.providers, .general]),
+        ("Pip", [.voice]),
+        ("Advanced", [.debug, .about]),
+    ]
+
+    /// Pastel tile + darker glyph of the same hue, like the reference sidebar.
+    func tile(size: CGFloat = 22) -> HCIconTile {
+        let colors: (String, String) = {
+            switch self {
+            case .providers: return ("#E7E7FF", "#5D2CE8")
+            case .general: return ("#FFF4D8", "#2A211D")
+            case .voice: return ("#DDE2FF", "#4056B8")
+            case .debug: return ("#FFE1C7", "#D35B13")
+            case .about: return ("#DDF5E6", "#187B2D")
+            }
+        }()
+        return HCIconTile(systemImage: systemImageName, fill: Color(hex: colors.0), glyph: Color(hex: colors.1), size: size)
     }
 }
 
@@ -68,19 +102,20 @@ final class SettingsWindowController {
 
     private func makeWindow() -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 720, height: 460),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            contentRect: NSRect(origin: .zero, size: HC.Metrics.settingsSize),
+            styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
         )
         window.title = "Pip Settings"
         window.isReleasedWhenClosed = false
-        // Dark, HeyClicky-style window (docs/ui-spec.md §2.6): the content
-        // runs under a transparent title bar on #101211.
+        // 800 x 648 pt dark panel; the traffic lights sit in the black top bar.
         window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = NSColor(DS.Colors.background)
+        window.backgroundColor = NSColor(HC.Settings.paneFill)
         window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.styleMask.insert(.fullSizeContentView)
+        window.isMovableByWindowBackground = true
         window.contentView = NSHostingView(rootView: SettingsView(
             navigation: navigation,
             providerSettings: ProviderSettings.shared,

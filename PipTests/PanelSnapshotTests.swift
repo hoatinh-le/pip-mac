@@ -10,6 +10,7 @@
 //
 
 import AppKit
+import PipCore
 import SwiftUI
 import Testing
 @testable import Pip
@@ -74,5 +75,35 @@ struct PanelSnapshotTests {
         .background(Color(white: 0.55))
         try SnapshotRendering.writePNG(view, size: CGSize(width: 364, height: 4 * 33 + 3 * 12 + 24),
                                        to: URL(fileURLWithPath: snapshotDirectory).appendingPathComponent("ui-islands.png"))
+    }
+    /// Buddy triangle with its label bubble, and the reply card, on a light page.
+    @Test func renderBuddy() throws {
+        guard let snapshotDirectory = ProcessInfo.processInfo.environment["PIP_SNAPSHOT_DIR"] else { return }
+        let buddy = Color(hex: BuddyPalette.defaultHex)
+        let view = ZStack(alignment: .topLeading) {
+            Color(white: 0.93)
+            HStack(alignment: .top, spacing: 4) {
+                Triangle()
+                    .fill(buddy)
+                    .frame(width: 16, height: 16)
+                    .rotationEffect(.degrees(-35))
+                    .shadow(color: buddy, radius: 8)
+                Text("right here!").hcBuddyBubble(color: buddy).fixedSize().padding(.top, 10)
+            }
+            .padding(.leading, 30).padding(.top, 30)
+            VStack(alignment: .leading, spacing: 6) {
+                Triangle()
+                    .fill(buddy)
+                    .frame(width: 16, height: 16)
+                    .rotationEffect(.degrees(-35))
+                    .shadow(color: buddy, radius: 8)
+                Text("That's the Export button, top right. Click it and pick MP4.")
+                    .hcReplyCard(maxWidth: 260)
+                    .padding(.top, 8)
+            }
+            .padding(.leading, 30).padding(.top, 90)
+        }
+        try SnapshotRendering.writePNG(view, size: CGSize(width: 360, height: 220),
+                                       to: URL(fileURLWithPath: snapshotDirectory).appendingPathComponent("ui-buddy.png"))
     }
 }

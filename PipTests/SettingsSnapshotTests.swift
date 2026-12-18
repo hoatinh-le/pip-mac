@@ -14,17 +14,32 @@ import Testing
 @MainActor
 struct SettingsSnapshotTests {
 
+    @Test func everyPaneHasAGroupAndATile() {
+        let grouped = SettingsPane.groups.flatMap(\.1)
+        #expect(Set(grouped) == Set(SettingsPane.allCases))
+        #expect(grouped.count == SettingsPane.allCases.count)
+        for pane in SettingsPane.allCases { #expect(!pane.subtitle.isEmpty) }
+    }
+
+    /// The whole 800 x 648 pt panel per page, same framing as keep/settings-*.png.
     @Test func renderSettingsPages() throws {
         guard let snapshotDirectory = ProcessInfo.processInfo.environment["PIP_SNAPSHOT_DIR"] else { return }
-        let pages: [(String, AnyView)] = [
-            ("ui-settings-voice.png", AnyView(VoiceSettingsView(voiceSettings: VoiceSettings.shared))),
-            ("ui-settings-providers.png", AnyView(ProvidersView(providerSettings: ProviderSettings.shared, isPasteKeySheetPresented: .constant(false)))),
+        let pages: [(String, SettingsPane)] = [
+            ("ui-settings-providers.png", .providers),
+            ("ui-settings-general.png", .general),
+            ("ui-settings-voice.png", .voice),
         ]
-        for (fileName, page) in pages {
-            let content = page
-                .background(DS.Colors.background)
-                .environment(\.colorScheme, .dark)
-            try SnapshotRendering.writePNG(content, size: CGSize(width: 560, height: 600),
+        for (fileName, pane) in pages {
+            let navigation = SettingsNavigation()
+            navigation.selectedPane = pane
+            let content = SettingsView(
+                navigation: navigation,
+                providerSettings: ProviderSettings.shared,
+                voiceSettings: VoiceSettings.shared,
+                companionManager: nil
+            )
+            .environment(\.colorScheme, .dark)
+            try SnapshotRendering.writePNG(content, size: HC.Metrics.settingsSize,
                                            to: URL(fileURLWithPath: snapshotDirectory).appendingPathComponent(fileName))
         }
     }
