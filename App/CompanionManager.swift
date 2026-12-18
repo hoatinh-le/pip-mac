@@ -491,6 +491,28 @@ final class CompanionManager: ObservableObject {
                 // The provider + model chosen in Settings (Anthropic with the
                 // user's key, or a local server), via one interface (M2.1).
                 let activeChat = try ProviderRegistry.shared.activeChat()
+
+                // Pointing precision (M3.5): local models get numbered marks on
+                // the cursor screen; Claude gets snapping. See PointingSettings.
+                let precision = PointingSettings.shared.precision.resolved(for: activeChat.provider.kind)
+                var promptImages = labeledImages
+                var setOfMarks: SetOfMarks?
+                var markElements: [AXUIElement] = []
+                if precision == .marks, !screenCaptures.isEmpty {
+                    let markedIndex = screenCaptures.firstIndex(where: \.isCursorScreen) ?? 0
+                    let inspection = AXInspector.inspectFrontmostApp()
+                    let marks = SetOfMarksBuilder.build(
+                        candidates: inspection.candidates, display: screenCaptures[markedIndex].capturedDisplay, screenNumber: markedIndex + 1)
+                    if !marks.marks.isEmpty, let markedImage = MarkRenderer.draw(marks, on: screenCaptures[markedIndex].imageData) {
+                        setOfMarks = marks
+                        markElements = inspection.elements
+                        promptImages[markedIndex] = (data: markedImage, label: promptImages[markedIndex].label + " (with numbered marks)")
+                        print("🔢 Set-of-marks: \(marks.marks.count) marks on screen \(markedIndex + 1)")
+                    }
+                }
+                let finalMarks = setOfMarks
+                let finalMarkElements = markElements
+                let questionText = finalMarks.map { transcript + "\n\nmarks on screen \($0.screenNumber):\n" + $0.textList } ?? transcript
                 LatencyRecorder.shared.markRequestStarted(provider: ProviderRegistry.shared.activeDescription)
                 // Speak each sentence as soon as it has streamed in (M2.5).
                 let speechOutput = self.speechOutput
@@ -509,14 +531,30 @@ final class CompanionManager: ObservableObject {
                         self?.pointScheduler.sentenceStarted(sentenceIndex)
                     },
                     onPoint: { [weak self] tag, sentenceIndex in
-                        guard let self, case .coordinate(let x, let y) = tag.target else { return }
+                        guard let self else { return }
+                        // [POINT:#17]: the marked element's exact frame (M3.5).
+                        if case .mark(let number) = tag.target {
+                            guard let finalMarks, let mark = finalMarks.mark(number: number) else { return }
+                            let frame = mark.candidate.frame
+                            print("🎯 Mark #\(number) for sentence \(sentenceIndex) → \"\(mark.candidate.label)\"")
+                            self.pointScheduler.add(BuddyTarget(
+                                location: CGPoint(x: frame.x + frame.width / 2, y: frame.y + frame.height / 2),
+                                displayFrame: displayFrames[finalMarks.screenNumber - 1], label: tag.label ?? mark.candidate.label,
+                                snappedFrame: CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height),
+                                snappedElement: AXElementReference(element: finalMarkElements[mark.candidate.elementIndex])),
+                                sentenceIndex: sentenceIndex)
+                            return
+                        }
+                        guard case .coordinate(let x, let y) = tag.target else { return }
                         // A screen number that was not captured falls back to the cursor screen.
                         guard let mapped = CoordinateMapper.map(x: x, y: y, convention: coordinateConvention, screenNumber: tag.screenNumber, displays: displays)
                             ?? CoordinateMapper.map(x: x, y: y, convention: coordinateConvention, screenNumber: nil, displays: displays) else { return }
                         print("🎯 Point for sentence \(sentenceIndex): (\(Int(x)), \(Int(y))) → \"\(tag.label ?? "element")\"")
                         var target = BuddyTarget(location: CGPoint(x: mapped.x, y: mapped.y), displayFrame: displayFrames[mapped.displayIndex], label: tag.label)
-                        // Land on the real control, not 20 pt beside it (M3.4).
-                        let inspection = AXInspector.inspect(aroundAppKitPoint: target.location)
+                        // Land on the real control, not 20 pt beside it (M3.4). Raw skips this.
+                        let inspection = precision == .raw
+                            ? AXInspector.Inspection(candidates: [], elements: [])
+                            : AXInspector.inspect(aroundAppKitPoint: target.location)
                         if let snap = Snapper.snap(x: mapped.x, y: mapped.y, modelLabel: tag.label, candidates: inspection.candidates) {
                             let frame = snap.candidate.frame
                             target = BuddyTarget(
@@ -532,14 +570,14 @@ final class CompanionManager: ObservableObject {
                     VisionChatRequest(
                         model: activeChat.modelID,
                         // Editable prompt file: Packages/PipCore/Sources/PipCore/Resources/prompts/voice-system.md
-                        systemPrompt: try PromptBuilder.voiceSystemPrompt(screenCount: screenCaptures.count),
+                        systemPrompt: try PromptBuilder.voiceSystemPrompt(screenCount: screenCaptures.count, markedScreen: finalMarks?.screenNumber),
                         history: conversationHistory.map { entry in
                             ConversationTurn(userText: entry.userTranscript, assistantText: entry.assistantResponse)
                         },
-                        images: labeledImages.map { image in
+                        images: promptImages.map { image in
                             LabeledImage(data: image.data, label: image.label)
                         },
-                        userText: transcript
+                        userText: questionText
                     ),
                     onTextChunk: { textSoFar in
                         // No streaming text display; the spinner stays until speech starts.
