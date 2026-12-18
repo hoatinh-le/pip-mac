@@ -9,9 +9,9 @@ Pip is an open-source, bring-your-own-key (BYOK) fork of [farzaa/clicky](https:/
 
 **Pip rules:** no telemetry of any kind (`scripts/check-no-telemetry.sh` runs in CI); no proxy server — the user's own API keys live in the macOS Keychain and the app calls providers directly (M1); keys are never logged. Source code lives in `App/` (was `leanring-buddy/` upstream).
 
-**Status (M1):** Pip calls `https://api.anthropic.com/v1/messages` directly (streaming) with the user's own key from the Keychain (`App/Security/KeychainStore.swift`, service `io.github.hoatinh-le.pip.apikey`), via `PipCore.AnthropicClient`. Settings window: `App/Settings/` (Providers & Keys, Debug › Simulate error, About). Speech-to-text: Apple Speech (`VoiceTranscriptionProvider = apple`). Voice: macOS system voice (`SystemSpeechTTSClient`). Errors: `PipCore.PipError` → red bubble + spoken line. The AssemblyAI/OpenAI/ElevenLabs clients are unused leftovers until M2.
+**Status (M1):** Pip calls `https://api.anthropic.com/v1/messages` directly (streaming) with the user's own key from the Keychain (`App/Security/KeychainStore.swift`, service `io.github.hoatinh-le.pip.apikey`), via `PipCore.AnthropicClient`. Settings window: `App/Settings/` (Providers & Keys, Voice, Debug › Simulate error, About). Speech-to-text: Apple Speech (`VoiceTranscriptionProvider = apple`). Voice output is a pluggable `SpeechEngine` layer in `App/Voice/` (M1.7): `.system` (AVSpeechSynthesizer) ships now; `.kokoro` (on-device, via FluidAudio) is declared but reports itself unavailable until part 2. `SpeechOutput` coordinates engine choice and falls back to `.system` if the selected engine is unavailable or throws, so error lines are always audible. Errors: `PipCore.PipError` → red bubble + spoken line. The AssemblyAI/OpenAI/ElevenLabs clients are unused leftovers until M2.
 
-**PipCore** (`Packages/PipCore`, pure Swift, tested on macOS + Linux with `swift test --package-path Packages/PipCore`): PointTagParser, KeyMask, KeyState, PipError, AnthropicAPI/AnthropicClient, SSEParser, PromptBuilder. Prompts are Markdown files in `Packages/PipCore/Sources/PipCore/Resources/prompts/` (see `prompts/README.md`).
+**PipCore** (`Packages/PipCore`, pure Swift, tested on macOS + Linux with `swift test --package-path Packages/PipCore`): PointTagParser, KeyMask, KeyState, PipError, AnthropicAPI/AnthropicClient, SSEParser, PromptBuilder, SpeechEngineKind/SpeechRateMapping/VoiceRanking (Voice). Prompts are Markdown files in `Packages/PipCore/Sources/PipCore/Resources/prompts/` (see `prompts/README.md`).
 
 ## Architecture
 
@@ -20,7 +20,7 @@ Pip is an open-source, bring-your-own-key (BYOK) fork of [farzaa/clicky](https:/
 - **Pattern**: MVVM with `@StateObject` / `@Published` state management
 - **AI Chat**: Claude (Sonnet 4.6 default, Opus 4.6 optional) with SSE streaming (direct BYOK calls arrive in M1.3)
 - **Speech-to-Text**: AssemblyAI real-time streaming (`u3-rt-pro` model) via websocket, with OpenAI and Apple Speech as alternatives (Apple Speech becomes the default in M1.6)
-- **Text-to-Speech**: ElevenLabs (`eleven_flash_v2_5` model); TTS providers are reworked in M2
+- **Text-to-Speech**: Pluggable `SpeechEngine` layer (`App/Voice/`): `.system` (AVSpeechSynthesizer) now, `.kokoro` (on-device, via FluidAudio) in part 2. The old ElevenLabs client is an unused leftover until M2.
 - **Screen Capture**: ScreenCaptureKit (macOS 14.2+), multi-monitor support
 - **Voice Input**: Push-to-talk via `AVAudioEngine` + pluggable transcription-provider layer. System-wide keyboard shortcut via listen-only CGEvent tap.
 - **Element Pointing**: Claude embeds `[POINT:x,y:label:screenN]` tags in responses. The overlay parses these, maps coordinates to the correct monitor, and animates the blue cursor along a bezier arc to the target.
@@ -64,6 +64,10 @@ Pip is an open-source, bring-your-own-key (BYOK) fork of [farzaa/clicky](https:/
 | `DesignSystem.swift` | ~880 | Design system tokens — colors, corner radii, shared styles. All UI references `DS.Colors`, `DS.CornerRadius`, etc. |
 | `WindowPositionManager.swift` | ~262 | Window placement logic, Screen Recording permission flow, and accessibility permission helpers. |
 | `AppBundleConfiguration.swift` | ~28 | Runtime configuration reader for keys stored in the app bundle Info.plist. |
+| `Voice/SpeechEngine.swift` | ~25 | `@MainActor` protocol for a pluggable speech-output backend: `speak(_:) async throws` (returns once playback has started), `stop()`, `isPlaying`, plus the voice identifier and speed to use. |
+| `Voice/SystemSpeechEngine.swift` | ~110 | The `.system` `SpeechEngine`: speaks with `AVSpeechSynthesizer` using the voice/speed from `VoiceSettings`, or the best installed English voice when none is chosen. Also exposes `installedEnglishVoices()` for the Settings > Voice picker. Replaces the old `SystemSpeechTTSClient.swift`. |
+| `Voice/VoiceSettings.swift` | ~55 | `@MainActor` `ObservableObject` (`.shared`), persisted in UserDefaults: selected `SpeechEngineKind`, selected voice identifier per engine, and speech rate (0.5x-2.0x, default 1.0x). |
+| `Voice/SpeechOutput.swift` | ~50 | Coordinator used by `CompanionManager` and the Settings > Voice preview button in place of the old `SystemSpeechTTSClient`. Picks the engine selected in `VoiceSettings` and falls back to `.system` if that engine is unavailable or throws. |
 
 ## Build & Run
 

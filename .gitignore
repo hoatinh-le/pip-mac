@@ -11,3 +11,4 @@ releases/
 coding-plans/
 .build/
 .swiftpm/
+.serena/
