@@ -187,15 +187,7 @@ struct BlueCursorView: View {
             // Welcome speech bubble (first launch only)
             if isCursorOnThisScreen && showWelcome && !welcomeText.isEmpty {
                 Text(welcomeText)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(DS.Colors.buddy)
-                            .shadow(color: DS.Colors.buddy.opacity(0.5), radius: 6, x: 0, y: 0)
-                    )
+                    .hcBuddyBubble(color: DS.Colors.buddy)
                     .fixedSize()
                     .overlay(
                         GeometryReader { geo in
@@ -215,15 +207,7 @@ struct BlueCursorView: View {
             // Onboarding prompt — "press control + option and introduce yourself" streamed after the welcome
             if isCursorOnThisScreen && companionManager.showOnboardingPrompt && !companionManager.onboardingPromptText.isEmpty {
                 Text(companionManager.onboardingPromptText)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill((companionManager.isCursorBubbleError ? DS.Colors.errorBubbleRed : DS.Colors.buddy))
-                            .shadow(color: (companionManager.isCursorBubbleError ? DS.Colors.errorBubbleRed : DS.Colors.buddy).opacity(0.5), radius: 6, x: 0, y: 0)
-                    )
+                    .hcBuddyBubble(color: (companionManager.isCursorBubbleError ? DS.Colors.errorBubbleRed : DS.Colors.buddy))
                     .fixedSize()
                     .overlay(
                         GeometryReader { geo in
@@ -245,19 +229,7 @@ struct BlueCursorView: View {
             // glow that settles, creating a "materializing" effect.
             if buddyNavigationMode == .pointingAtTarget && !navigationBubbleText.isEmpty {
                 Text(navigationBubbleText)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(DS.Colors.buddy)
-                            .shadow(
-                                color: DS.Colors.buddy.opacity(0.5 + (1.0 - navigationBubbleScale) * 1.0),
-                                radius: 6 + (1.0 - navigationBubbleScale) * 16,
-                                x: 0, y: 0
-                            )
-                    )
+                    .hcBuddyBubble(color: DS.Colors.buddy, glow: 1.0 - navigationBubbleScale)
                     .fixedSize()
                     .overlay(
                         GeometryReader { geo in

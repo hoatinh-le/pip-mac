@@ -2,10 +2,10 @@
 //  SettingsView.swift
 //  Pip
 //
-//  The ⌘, Settings window in the dark HeyClicky look (docs/ui-spec.md §2.6,
-//  quick-win step 3): #101211 background, sidebar, a page title, and
-//  grouped sections drawn as `surface1` cards. The same pages move into the
-//  notch panel's Settings tab in M4.
+//  The Settings panel, copied from the reference app's 800 x 648 pt settings
+//  panel: black top bar, a 199.5 pt sidebar of pastel-tiled rows, and pages
+//  made of a tiled header plus #282828 cards. Building blocks and measured
+//  values live in App/UI/HCSettingsKit.swift.
 //
 
 import AppKit
@@ -19,47 +19,124 @@ struct SettingsView: View {
     @ObservedObject var voiceSettings: VoiceSettings
     let companionManager: CompanionManager?
 
+    private var selectedPane: SettingsPane { navigation.selectedPane ?? .providers }
+
     var body: some View {
-        NavigationSplitView {
-            List(SettingsPane.allCases, selection: $navigation.selectedPane) { pane in
-                Label(pane.title, systemImage: pane.systemImageName)
-                    .font(PipType.body)
-                    .tag(pane)
-            }
-            .scrollContentBackground(.hidden)
-            .background(DS.Colors.background)
-            .navigationSplitViewColumnWidth(190)
-        } detail: {
-            Group {
-                switch navigation.selectedPane ?? .providers {
-                case .providers:
-                    ProvidersView(
-                        providerSettings: providerSettings,
-                        isPasteKeySheetPresented: $navigation.isPasteKeySheetPresented
+        VStack(spacing: 0) {
+            topBar
+            HStack(spacing: 0) {
+                sidebar
+                Rectangle().fill(HC.Settings.divider).frame(width: 1)
+                detail
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(
+                        ZStack {
+                            HC.Settings.paneFill
+                            DotGrid(color: HC.Settings.paneDot, pitch: 16, dotSize: 2, origin: CGPoint(x: 8, y: 8.5))
+                        }
                     )
-                case .voice:
-                    VoiceSettingsView(voiceSettings: voiceSettings)
-                case .debug:
-                    DebugView(companionManager: companionManager)
-                case .about:
-                    AboutView()
+            }
+        }
+        .background(HC.Settings.paneFill)
+        .toggleStyle(HCToggleStyle())
+        .preferredColorScheme(.dark)
+        .tint(HC.Colors.primaryTop)
+        .frame(width: HC.Metrics.settingsSize.width, height: HC.Metrics.settingsSize.height)
+    }
+
+    // MARK: Top bar (the traffic lights sit where the reference has its icon capsule)
+
+    private var topBar: some View {
+        HStack(spacing: 6.5) {
+            Spacer()
+            Button(providerSettings.anthropicKeyState == .missing && !LocalProviderSettings.shared.useLocalProvider
+                   ? "Add key" : CompanionPanelView.shortModelName(providerSettings.selectedModelDisplayName)) {
+                navigation.selectedPane = .providers
+            }
+            .buttonStyle(HCPrimaryCapsuleStyle())
+            .help("Provider and model")
+            HCIconCapsule(items: [.init(systemImage: "xmark", help: "Close Settings") {
+                NSApp.keyWindow?.performClose(nil)
+            }], itemWidth: 36.5)
+        }
+        .padding(.horizontal, 21)
+        .padding(.top, 6)
+        .frame(height: HC.Settings.topBarHeight, alignment: .top)
+        .background(Color.black)
+    }
+
+    // MARK: Sidebar
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(SettingsPane.groups.enumerated()), id: \.offset) { _, group in
+                if let header = group.0 {
+                    HCSidebarHeader(title: header)
+                        .padding(.top, 16.5)
+                        .padding(.bottom, 6)
+                }
+                VStack(alignment: .leading, spacing: 3.5) {
+                    ForEach(group.1) { pane in
+                        HCSidebarRow(title: pane.title, tile: pane.tile(), isSelected: pane == selectedPane) {
+                            navigation.selectedPane = pane
+                        }
+                    }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(DS.Colors.background)
+            Spacer(minLength: 0)
+            Text("Pip \(AppVersion.displayString)")
+                .font(.system(size: 10))
+                .foregroundColor(HC.Settings.versionText)
+                .padding(.leading, 10)
+                .padding(.bottom, 16)
         }
-        .preferredColorScheme(.dark)
-        .tint(DS.Colors.buddy)
-        .frame(minWidth: 700, minHeight: 480)
+        .padding(.leading, 20)
+        .padding(.top, 7.5)
+        .frame(width: HC.Settings.sidebarWidth, alignment: .leading)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(HC.Settings.sidebarFill)
+    }
+
+    // MARK: Pages
+
+    @ViewBuilder private var detail: some View {
+        switch selectedPane {
+        case .providers:
+            ProvidersView(
+                providerSettings: providerSettings,
+                isPasteKeySheetPresented: $navigation.isPasteKeySheetPresented
+            )
+        case .general:
+            GeneralSettingsView(companionManager: companionManager)
+        case .voice:
+            VoiceSettingsView(voiceSettings: voiceSettings)
+        case .debug:
+            DebugView(companionManager: companionManager)
+        case .about:
+            AboutView()
+        }
     }
 }
 
 // MARK: - Page anatomy
 
-/// Page title + scrolling sections, 24 pt insets.
+/// Tiled page header + sections, scrolling.
 struct SettingsPage<Content: View>: View {
+    let pane: SettingsPane?
     let title: String
     @ViewBuilder let content: Content
+
+    init(title: String, @ViewBuilder content: () -> Content) {
+        self.pane = SettingsPane.allCases.first { $0.title == title }
+        self.title = title
+        self.content = content()
+    }
+
+    init(pane: SettingsPane, @ViewBuilder content: () -> Content) {
+        self.pane = pane
+        self.title = pane.title
+        self.content = content()
+    }
 
     /// Snapshot tests set this: ImageRenderer does not draw ScrollView content.
     static var rendersWithoutScrolling: Bool { ProcessInfo.processInfo.environment["PIP_SNAPSHOT_DIR"] != nil }
@@ -67,6 +144,9 @@ struct SettingsPage<Content: View>: View {
     var body: some View {
         if Self.rendersWithoutScrolling {
             pageContent
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .clipped()
         } else {
             ScrollView { pageContent }
                 .scrollContentBackground(.hidden)
@@ -74,44 +154,58 @@ struct SettingsPage<Content: View>: View {
     }
 
     private var pageContent: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Text(title)
-                .font(PipType.pageTitle)
-                .foregroundColor(DS.Colors.textOnBlack)
+        VStack(alignment: .leading, spacing: 22) {
+            HCPageHeader(
+                title: title,
+                subtitle: pane?.subtitle,
+                tile: pane?.tile(size: 32) ?? HCIconTile(systemImage: "gearshape.fill", fill: Color(hex: "#E7E7FF"), glyph: Color(hex: "#5D2CE8"), size: 32)
+            )
+            .padding(.leading, 3)
             content
         }
-        .padding(24)
+        .padding(.leading, HC.Settings.pageLeading)
+        .padding(.trailing, HC.Settings.pageTrailing)
+        .padding(.top, 16)
+        .padding(.bottom, 28)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// A micro section label above a `surface1` card of rows.
+/// A grey heading above a #282828 card of rows.
 struct SettingsSection<Content: View>: View {
     let label: String?
+    /// When true the card hugs its content (the reference's speed control).
+    var hugsContent = false
     @ViewBuilder let content: Content
 
-    init(_ label: String? = nil, @ViewBuilder content: () -> Content) {
+    init(_ label: String? = nil, hugsContent: Bool = false, @ViewBuilder content: () -> Content) {
         self.label = label
+        self.hugsContent = hugsContent
         self.content = content()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 9) {
             if let label {
-                SectionLabel(title: label)
+                Text(label)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(HC.Settings.heading)
+                    .padding(.leading, 2.5)
+                    .accessibilityAddTraits(.isHeader)
             }
             VStack(alignment: .leading, spacing: 0) {
                 content
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 13)
+            .padding(.vertical, hugsContent ? 12 : 2)
+            .frame(maxWidth: hugsContent ? nil : .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: PipRadius.panel, style: .continuous)
-                    .fill(DS.Colors.surface1)
+                RoundedRectangle(cornerRadius: HC.Settings.cardRadius, style: .continuous)
+                    .fill(HC.Settings.cardFill)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: PipRadius.panel, style: .continuous)
-                    .stroke(DS.Colors.borderSubtle.opacity(0.6), lineWidth: 1)
+                RoundedRectangle(cornerRadius: HC.Settings.cardRadius, style: .continuous)
+                    .stroke(HC.Settings.cardStroke, lineWidth: 1)
             )
         }
     }
@@ -125,28 +219,29 @@ struct SettingsRow<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(PipType.bodyEmph)
-                    .foregroundColor(DS.Colors.textOnBlack)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundColor(HC.Settings.rowTitle)
                 if let caption {
                     Text(caption)
-                        .font(PipType.caption)
-                        .foregroundColor(DS.Colors.textSecondary)
+                        .font(.system(size: 11.5))
+                        .foregroundColor(HC.Settings.rowCaption)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 12)
             trailing
         }
-        .frame(minHeight: 44)
+        .padding(.vertical, 9.5)
+        .frame(minHeight: 58.5)
     }
 }
 
 struct SettingsDivider: View {
     var body: some View {
         Rectangle()
-            .fill(DS.Colors.borderSubtle.opacity(0.6))
+            .fill(HC.Settings.rowDivider)
             .frame(height: 1)
     }
 }
@@ -156,9 +251,55 @@ struct SettingsFootnote: View {
 
     var body: some View {
         Text(text)
-            .font(PipType.caption)
-            .foregroundColor(DS.Colors.textTertiary)
+            .font(.system(size: 11.5))
+            .foregroundColor(HC.Settings.rowCaption.opacity(0.85))
             .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, 2.5)
+    }
+}
+
+// MARK: - General
+
+struct GeneralSettingsView: View {
+    let companionManager: CompanionManager?
+    @State private var cursorShown = true
+
+    var body: some View {
+        SettingsPage(pane: .general) {
+            SettingsSection("Behavior") {
+                SettingsRow(title: "Show Pip's cursor", caption: "Turn off to keep Pip in the menu bar only.") {
+                    Toggle("Show Pip's cursor", isOn: Binding(
+                        get: { companionManager?.isClickyCursorEnabled ?? cursorShown },
+                        set: { newValue in
+                            cursorShown = newValue
+                            companionManager?.setClickyCursorEnabled(newValue)
+                        }
+                    ))
+                    .labelsHidden()
+                }
+                SettingsDivider()
+                SettingsRow(title: "Talk to Pip", caption: "Hold both keys, ask out loud, then let go.") {
+                    HStack(spacing: 4) {
+                        KeycapChip(glyph: "⌃", word: "control")
+                        KeycapChip(glyph: "⌥", word: "option")
+                    }
+                }
+            }
+
+            SettingsSection("Updates") {
+                SettingsRow(title: "App updates", caption: "You're on version \(AppVersion.displayString).") {
+                    Button("Release notes") {
+                        NSWorkspace.shared.open(URL(string: "https://github.com/hoatinh-le/pip-mac/releases")!)
+                    }
+                    .buttonStyle(HCLightCapsuleStyle())
+                }
+                SettingsDivider()
+                SettingsRow(title: "Quit Pip", caption: "Pip stops listening and leaves the menu bar.") {
+                    Button("Quit") { NSApp.terminate(nil) }
+                        .buttonStyle(HCLightCapsuleStyle())
+                }
+            }
+        }
     }
 }
 
@@ -169,7 +310,7 @@ struct ProvidersView: View {
     @Binding var isPasteKeySheetPresented: Bool
 
     var body: some View {
-        SettingsPage(title: "Providers & Keys") {
+        SettingsPage(pane: .providers) {
             SettingsSection("Setup") {
                 PresetSettingsView(store: PresetStore.shared, localProviderSettings: LocalProviderSettings.shared)
                     .padding(.vertical, 8)
@@ -378,29 +519,24 @@ struct VoiceSettingsView: View {
     }
 
     var body: some View {
-        SettingsPage(title: "Voice") {
-            SettingsSection("Pip's voice") {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Engine")
-                        .font(PipType.bodyEmph)
-                        .foregroundColor(DS.Colors.textOnBlack)
-                    HStack(spacing: 8) {
-                        ForEach(SpeechEngineKind.allCases) { engine in
-                            EngineCard(
-                                engine: engine,
-                                isSelected: voiceSettings.selectedEngine == engine,
-                                kokoroInstaller: kokoroInstaller
-                            ) {
-                                voiceSettings.chooseEngine(engine)
-                            }
+        SettingsPage(pane: .voice) {
+            SettingsSection("Engine") {
+                HStack(spacing: 12) {
+                    ForEach(SpeechEngineKind.allCases) { engine in
+                        EngineCard(
+                            engine: engine,
+                            isSelected: voiceSettings.selectedEngine == engine,
+                            kokoroInstaller: kokoroInstaller
+                        ) {
+                            voiceSettings.chooseEngine(engine)
                         }
                     }
                 }
-                .padding(.vertical, 10)
+                .padding(.vertical, 12)
+            }
 
-                SettingsDivider()
-
-                SettingsRow(title: "Voice") {
+            SettingsSection("Pip's voice") {
+                SettingsRow(title: "Voice", caption: "Press play to hear a sample.") {
                     HStack(spacing: 10) {
                         voicePicker
                         PreviewButton()
@@ -408,25 +544,16 @@ struct VoiceSettingsView: View {
                 }
 
                 if voiceSettings.selectedEngine == .system {
-                    SettingsFootnote(text: "Get better voices: System Settings › Accessibility › Spoken Content › System Voice › Manage Voices…")
-                    Button("Open Spoken Content Settings…") { openSpokenContentSettings() }
-                        .buttonStyle(.link)
-                        .font(PipType.caption)
-                        .padding(.bottom, 8)
+                    SettingsDivider()
+                    SettingsRow(title: "Get better voices", caption: "System Settings › Accessibility › Spoken Content › System Voice › Manage Voices…") {
+                        Button("Open") { openSpokenContentSettings() }
+                            .buttonStyle(HCLightCapsuleStyle())
+                    }
                 }
+            }
 
-                SettingsDivider()
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Speed")
-                        .font(PipType.bodyEmph)
-                        .foregroundColor(DS.Colors.textOnBlack)
-                    SpeedPills(speed: $voiceSettings.speechRate)
-                    Text("How fast Pip talks. Kicks in on the next reply.")
-                        .font(PipType.caption)
-                        .foregroundColor(DS.Colors.textSecondary)
-                }
-                .padding(.vertical, 10)
+            SettingsSection("Speech speed", hugsContent: true) {
+                SpeedPills(speed: $voiceSettings.speechRate)
             }
 
             SettingsSection("Speech recognition") {
@@ -537,31 +664,56 @@ private struct EngineCard: View {
         }
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(PipType.bodyEmph)
-                .foregroundColor(DS.Colors.textOnBlack)
-            Text(subtitle)
-                .font(PipType.caption)
-                .foregroundColor(DS.Colors.textSecondary)
-            Text(detail)
-                .font(PipType.caption)
-                .foregroundColor(DS.Colors.textTertiary)
-            Spacer(minLength: 6)
-            status
+    private var symbol: String {
+        switch engine {
+        case .kokoro: return "sparkles"
+        case .system: return "desktopcomputer"
+        case .elevenLabs: return "cloud"
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
+    }
+
+    /// Reference voice-card look: centred glyph, name, trait; lavender ring + check when chosen.
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundColor(Color(hex: "#A2A3AE"))
+                .frame(height: 24)
+                .padding(.top, 14)
+            Text(title)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundColor(Color(hex: "#F1F1F1"))
+                .padding(.top, 10)
+            Text("\(subtitle) · \(detail)")
+                .font(.system(size: 10.5))
+                .foregroundColor(Color(hex: "#8A8A8A"))
+                .multilineTextAlignment(.center)
+                .padding(.top, 3)
+            Spacer(minLength: 8)
+            status
+                .padding(.bottom, 10)
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: 128)
         .background(
-            RoundedRectangle(cornerRadius: PipRadius.panel, style: .continuous)
-                .fill(DS.Colors.surface2)
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(Color(hex: "#202020"))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: PipRadius.panel, style: .continuous)
-                .stroke(isSelected ? DS.Colors.buddy : DS.Colors.borderSubtle.opacity(0.6), lineWidth: isSelected ? 2 : 1)
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .stroke(isSelected ? Color(hex: "#91A7FF") : Color(hex: "#383838"), lineWidth: isSelected ? 1.5 : 1)
         )
-        .shadow(color: isSelected ? DS.Colors.buddy.opacity(0.35) : .clear, radius: 8)
+        .overlay(alignment: .topTrailing) {
+            if isSelected {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundColor(Color(hex: "#315DD6"))
+                    .frame(width: 17.5, height: 17.5)
+                    .background(Circle().fill(Color(hex: "#D9DFFF")))
+                    .overlay(Circle().stroke(Color(hex: "#91A7FF"), lineWidth: 0.5))
+                    .padding(6.5)
+            }
+        }
         .opacity(engine.isComingSoon ? 0.6 : 1)
         .contentShape(RoundedRectangle(cornerRadius: PipRadius.panel))
         .onTapGesture {
@@ -576,7 +728,7 @@ private struct EngineCard: View {
     private var status: some View {
         switch engine {
         case .system:
-            if isSelected { selectedLabel } else { Text(" ").font(PipType.caption) }
+            if isSelected { selectedLabel } else { Text("Ready").font(PipType.caption).foregroundColor(Color(hex: "#8A8A8A")) }
         case .elevenLabs:
             Text("Coming soon")
                 .font(PipType.caption)
@@ -686,7 +838,7 @@ struct DebugView: View {
     ]
 
     var body: some View {
-        SettingsPage(title: "Debug") {
+        SettingsPage(pane: .debug) {
             SettingsSection("Simulate error") {
                 ForEach(Array(simulatedErrors.enumerated()), id: \.offset) { index, simulatedError in
                     if index > 0 { SettingsDivider() }
@@ -707,7 +859,7 @@ struct DebugView: View {
 
 struct AboutView: View {
     var body: some View {
-        SettingsPage(title: "About") {
+        SettingsPage(pane: .about) {
             SettingsSection {
                 SettingsRow(title: "Version") {
                     Text(AppVersion.displayString)

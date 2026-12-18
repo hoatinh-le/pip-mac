@@ -112,16 +112,21 @@ private struct PillBody: View {
         configuration.label
             .font(PipType.bodyEmph)
             .lineLimit(1)
-            .foregroundColor(isPrimary ? DS.Colors.textOnLight : DS.Colors.textOnBlack)
+            // Reference look: primary = pale-blue capsule, secondary = light grey capsule.
+            .foregroundColor(isPrimary ? HC.Colors.primaryText : Color(hex: "#111111"))
             .padding(.horizontal, 14)
             .frame(height: height)
             .background(
                 Capsule(style: .continuous)
-                    .fill(isPrimary ? DS.Colors.pillWhite : DS.Colors.surface2)
+                    .fill(
+                        isPrimary
+                            ? AnyShapeStyle(LinearGradient(colors: [HC.Colors.primaryTop, HC.Colors.primaryBottom], startPoint: .top, endPoint: .bottom))
+                            : AnyShapeStyle(Color(hex: "#E5E5E5"))
+                    )
             )
             .overlay(
                 Capsule(style: .continuous)
-                    .stroke(isPrimary ? Color.clear : DS.Colors.pillStroke, lineWidth: 1)
+                    .stroke(isPrimary ? HC.Colors.primaryStroke : Color(hex: "#F5F5F5"), lineWidth: 1)
             )
             .brightness(configuration.isPressed ? -0.08 : (isHovered ? 0.04 : 0))
             .opacity(isEnabled ? 1 : 0.4)
@@ -211,26 +216,39 @@ struct SpeedPills: View {
     var values: [Double] = [0.5, 0.75, 1.0, 1.25, 1.5]
     var accent: Color = DS.Colors.buddy
 
+    /// Reference segmented control: dark track, dark segments, pale-blue selection.
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
             ForEach(values, id: \.self) { value in
                 let isSelected = abs(speed - value) < 0.01
                 Button {
                     withAnimation(PipMotion.select) { speed = value }
                 } label: {
                     Text(Self.label(for: value))
-                        .font(PipType.bodyEmph)
-                        .foregroundColor(DS.Colors.textOnBlack)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 32)
-                        .background(Capsule(style: .continuous).fill(isSelected ? accent : DS.Colors.surface2))
-                        .overlay(Capsule(style: .continuous).stroke(isSelected ? Color.clear : DS.Colors.pillStroke, lineWidth: 1))
-                        .contentShape(Capsule())
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(isSelected ? Color(hex: "#090909") : Color(hex: "#8A8A8A"))
+                        .padding(.horizontal, 15)
+                        .frame(height: 27.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8.5, style: .continuous).fill(
+                                isSelected
+                                    ? AnyShapeStyle(LinearGradient(colors: [Color(hex: "#E2E4FF"), Color(hex: "#D4CAFF")], startPoint: .top, endPoint: .bottom))
+                                    : AnyShapeStyle(Color(hex: "#2D2D2D"))
+                            )
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                                .stroke(isSelected ? Color(hex: "#91A8FF") : Color.clear, lineWidth: 1)
+                        )
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .pointerCursor()
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
         }
+        .padding(0.5)
+        .background(RoundedRectangle(cornerRadius: 9.5, style: .continuous).fill(Color(hex: "#222222")))
     }
 
     static func label(for value: Double) -> String {
@@ -243,21 +261,9 @@ struct SpeedPills: View {
 struct ReplyCard<Content: View>: View {
     @ViewBuilder let content: Content
 
+    /// Same look as the streaming reply next to the buddy (App/UI/HCBuddy.swift).
     var body: some View {
-        content
-            .font(PipType.body)
-            .foregroundColor(DS.Colors.textOnBlack)
-            .padding(14)
-            .frame(maxWidth: 360, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: PipRadius.card, style: .continuous)
-                    .fill(DS.Colors.card)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: PipRadius.card, style: .continuous)
-                    .stroke(DS.Colors.borderSubtle.opacity(0.6), lineWidth: 1)
-            )
-            .shadow(color: Color.black.opacity(0.35), radius: 16, x: 0, y: 8)
+        content.hcReplyCard(maxWidth: 360)
     }
 }
 
