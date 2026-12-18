@@ -44,12 +44,14 @@ final class ProviderSettings: ObservableObject {
         availableModels.first(where: { $0.id == selectedModelID })?.displayName ?? selectedModelID
     }
 
-    func saveAnthropicKey(_ newKey: String) throws {
+    func saveAnthropicKey(_ newKey: String, testAfterSaving: Bool = true) throws {
         let trimmedKey = newKey.trimmingCharacters(in: .whitespacesAndNewlines)
         try keychain.save(trimmedKey, for: .anthropic)
         maskedAnthropicKey = KeyMask.mask(trimmedKey)
         anthropicKeyState = .untested
-        Task { await testAnthropicKey() }
+        if testAfterSaving {
+            Task { await testAnthropicKey() }
+        }
     }
 
     func removeAnthropicKey() {

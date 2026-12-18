@@ -12,6 +12,7 @@ import SwiftUI
 
 enum SettingsPane: String, CaseIterable, Identifiable {
     case providers
+    case debug
     case about
 
     var id: String { rawValue }
@@ -19,6 +20,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .providers: return "Providers & Keys"
+        case .debug: return "Debug"
         case .about: return "About"
         }
     }
@@ -26,6 +28,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var systemImageName: String {
         switch self {
         case .providers: return "key"
+        case .debug: return "ladybug"
         case .about: return "info.circle"
         }
     }
@@ -71,7 +74,8 @@ final class SettingsWindowController {
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SettingsView(
             navigation: navigation,
-            providerSettings: ProviderSettings.shared
+            providerSettings: ProviderSettings.shared,
+            companionManager: companionManager
         ))
         window.center()
         return window

@@ -9,6 +9,7 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var navigation: SettingsNavigation
     @ObservedObject var providerSettings: ProviderSettings
+    let companionManager: CompanionManager?
 
     var body: some View {
         NavigationSplitView {
@@ -24,6 +25,8 @@ struct SettingsView: View {
                     providerSettings: providerSettings,
                     isPasteKeySheetPresented: $navigation.isPasteKeySheetPresented
                 )
+            case .debug:
+                DebugView(companionManager: companionManager)
             case .about:
                 AboutView()
             }
@@ -190,6 +193,40 @@ struct PasteKeySheet: View {
         }
         .padding(20)
         .frame(width: 460)
+    }
+}
+
+// MARK: - Debug
+
+/// Debug › Simulate error: shows and speaks each error line without
+/// touching the real key or the network (M1.5).
+struct DebugView: View {
+    let companionManager: CompanionManager?
+
+    private let simulatedErrors: [(title: String, error: PipError)] = [
+        ("Key rejected (401)", .keyRejected),
+        ("Anthropic busy (429 / 529)", .providerBusy),
+        ("No internet", .offline),
+        ("Too slow (20 s timeout)", .timedOut),
+        ("No key yet", .missingKey),
+    ]
+
+    var body: some View {
+        Form {
+            Section("Simulate error") {
+                Text("Each button shows the bubble next to your cursor and speaks the line, without touching your key.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ForEach(simulatedErrors, id: \.title) { simulatedError in
+                    LabeledContent(simulatedError.title) {
+                        Button("Simulate") {
+                            companionManager?.presentError(simulatedError.error)
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 
