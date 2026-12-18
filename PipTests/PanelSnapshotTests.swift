@@ -113,4 +113,52 @@ struct PanelSnapshotTests {
         #expect(BuddyGlow.glintDuration == 0.12)
         #expect(BuddyGlow.glintPeakScale == 1.15)
     }
+    @Test func voiceStatesMapToIslandStates() {
+        #expect(NotchController.islandState(for: .idle) == .idle)
+        #expect(NotchController.islandState(for: .listening) == .listening)
+        #expect(NotchController.islandState(for: .processing) == .thinking)
+        #expect(NotchController.islandState(for: .responding) == .speaking)
+    }
+
+    /// The notch home on a 14" MacBook Pro screen in every state, plus the pill.
+    @Test func renderNotchShell() throws {
+        guard let snapshotDirectory = ProcessInfo.processInfo.environment["PIP_SNAPSHOT_DIR"] else { return }
+        let companionManager = CompanionManager()
+        func geometry(pill: Bool) -> NotchGeometry {
+            NotchGeometry(
+                screenFrame: CGRect(x: 0, y: 0, width: 1512, height: 982),
+                safeAreaTop: 32,
+                auxiliaryTopLeft: CGRect(x: 0, y: 950, width: 663.5, height: 32),
+                auxiliaryTopRight: CGRect(x: 848.5, y: 950, width: 663.5, height: 32),
+                menuBarHeight: 37,
+                forcePill: pill
+            )
+        }
+        let cases: [(String, NotchIslandState, Bool, Bool, Bool)] = [
+            ("ui-notch-idle", .idle, false, false, false),
+            ("ui-notch-peek", .idle, true, false, false),
+            ("ui-notch-listening", .listening, false, false, false),
+            ("ui-notch-thinking", .thinking, false, false, false),
+            ("ui-notch-speaking", .speaking, false, false, false),
+            ("ui-notch-open", .idle, false, true, false),
+            ("ui-pill-idle", .idle, false, false, true),
+            ("ui-pill-speaking", .speaking, false, false, true),
+        ]
+        for (name, state, peek, open, pill) in cases {
+            let model = NotchViewModel(geometry: geometry(pill: pill))
+            model.islandState = state
+            model.level = 0.9
+            model.isPeeking = peek
+            model.isOpen = open
+            let size = model.geometry.windowRect.size
+            // A mid-grey "menu bar" behind, so the black shapes show.
+            let view = ZStack(alignment: .top) {
+                Color(white: 0.45)
+                Color(white: 0.75).frame(height: 37)
+                NotchShellView(model: model, companionManager: companionManager)
+            }
+            try SnapshotRendering.writePNG(view, size: size,
+                                           to: URL(fileURLWithPath: snapshotDirectory).appendingPathComponent("\(name).png"))
+        }
+    }
 }

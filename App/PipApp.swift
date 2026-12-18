@@ -2,9 +2,8 @@
 //  PipApp.swift
 //  Pip
 //
-//  Menu bar-only companion app. No dock icon, no main window — just an
-//  always-available status item in the macOS menu bar. Clicking the icon
-//  opens a floating panel with companion voice controls.
+//  No Dock icon and no main window: Pip lives in the notch (or a floating
+//  pill on screens without one), with a minimal menu-bar item as fallback.
 //
 
 import SwiftUI
@@ -33,11 +32,12 @@ struct PipApp: App {
     }
 }
 
-/// Manages the companion lifecycle: creates the menu bar panel and starts
+/// Manages the companion lifecycle: creates the notch home and starts
 /// the companion voice pipeline on launch.
 @MainActor
 final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
-    private var menuBarPanelManager: MenuBarPanelManager?
+    private var notchController: NotchController?
+    private var statusItemController: StatusItemController?
     private let companionManager = CompanionManager()
     private var sparkleUpdaterController: SPUStandardUpdaterController?
 
@@ -53,13 +53,15 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        menuBarPanelManager = MenuBarPanelManager(companionManager: companionManager)
+        let notch = NotchController(companionManager: companionManager)
+        notchController = notch
+        statusItemController = StatusItemController(notchController: notch, companionManager: companionManager)
         SettingsWindowController.shared.companionManager = companionManager
         companionManager.start()
         // Auto-open the panel if the user still needs to do something:
         // either they haven't onboarded yet, or permissions were revoked.
         if !companionManager.hasCompletedOnboarding || !companionManager.allPermissionsGranted {
-            menuBarPanelManager?.showPanelOnLaunch()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { notch.open(byHover: false) }
         }
         // Sparkle stays off until signed releases (plan §6.5B, M5.10).
         // startSparkleUpdater()
