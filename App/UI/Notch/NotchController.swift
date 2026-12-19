@@ -40,7 +40,8 @@ final class NotchController {
     static let forcePillDefaultsKey = "pip.forcePillMode"
 
     /// Hover this long before the panel opens, and leave it this long before it closes.
-    static let hoverOpenDelay: TimeInterval = 0.25
+    /// Measured live: the reference opens ~0.4 s after the cursor reaches the notch.
+    static let hoverOpenDelay: TimeInterval = 0.4
     static let hoverCloseDelay: TimeInterval = 0.35
 
     private let companionManager: CompanionManager

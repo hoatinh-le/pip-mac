@@ -264,7 +264,7 @@ struct HCRoundIconButton: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(HC.Colors.roundButtonGlyph)
                 .frame(width: 33.5, height: 23.5)
-                .background(Capsule(style: .continuous).fill(HC.Colors.roundButton.opacity(isHovered ? 1 : 0.92)))
+                .background(Capsule(style: .continuous).fill(HC.Colors.roundButton))
                 .brightness(isHovered ? 0.04 : 0)
                 .contentShape(Capsule())
         }

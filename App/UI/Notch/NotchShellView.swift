@@ -58,8 +58,19 @@ struct NotchShellView: View {
     let companionManager: CompanionManager
     @AppStorage(BuddyPalette.storageKey) private var buddyColorHex: String = BuddyPalette.defaultHex
 
-    /// Spring for every change of shape (build-steps M4.2).
+    /// Spring for island state changes (build-steps M4.2).
     static let spring = Animation.spring(response: 0.35, dampingFraction: 0.8)
+
+    // Measured from a 60 fps recording of the reference app (live, 2x):
+    // the black shape reaches full size in ~0.15 s with no bounce, the
+    // content then slides up ~150 pt into place and settles over ~0.45 s
+    // (exponential ease-out), and closing takes ~0.15 s.
+    static let openShape = Animation.spring(response: 0.28, dampingFraction: 0.92)
+    static let closeShape = Animation.easeIn(duration: 0.15)
+    static let contentRise: CGFloat = 150
+    static let contentIn = Animation.timingCurve(0.16, 1, 0.3, 1, duration: 0.45)
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isPill: Bool { model.geometry.mode == .pill }
     private var rect: CGRect { model.geometry.localRect(model.shapeRect) }
@@ -85,7 +96,7 @@ struct NotchShellView: View {
                 .opacity(model.isVisible ? 1 : 0)
         }
         .frame(width: model.geometry.windowRect.width, height: model.geometry.windowRect.height, alignment: .topLeading)
-        .animation(Self.spring, value: model.isOpen)
+        .animation(model.isOpen ? Self.openShape : Self.closeShape, value: model.isOpen)
         .animation(Self.spring, value: model.islandState)
         .animation(Self.spring, value: model.isPeeking)
         .animation(.easeOut(duration: 0.2), value: model.isVisible)
@@ -99,7 +110,12 @@ struct NotchShellView: View {
             if model.isOpen {
                 CompanionPanelView(companionManager: companionManager)
                     .fixedSize()
-                    .transition(.opacity.animation(.easeOut(duration: 0.18)))
+                    .transition(.asymmetric(
+                        insertion: .offset(y: reduceMotion ? 0 : Self.contentRise)
+                            .combined(with: .opacity)
+                            .animation(reduceMotion ? .easeOut(duration: 0.15) : Self.contentIn),
+                        removal: .opacity.animation(.easeIn(duration: 0.1))
+                    ))
             } else {
                 NotchIslandContent(
                     state: model.islandState,
