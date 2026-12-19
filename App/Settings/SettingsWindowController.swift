@@ -112,12 +112,19 @@ final class SettingsWindowController {
         )
         window.title = "Pip Settings"
         window.isReleasedWhenClosed = false
-        // 800 x 648 pt dark panel; the traffic lights sit in the black top bar.
+        // 800 x 648 pt dark panel.
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(HC.Settings.paneFill)
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.styleMask.insert(.fullSizeContentView)
+        // Live capture: the reference window is exactly 800 x 648 pt with no
+        // traffic lights (its own close capsule sits in the black top bar).
+        // fullSizeContentView would otherwise add the 32 pt title bar on top.
+        window.setContentSize(HC.Metrics.settingsSize)
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(kind)?.isHidden = true
+        }
         window.isMovableByWindowBackground = true
         window.contentView = NSHostingView(rootView: SettingsView(
             navigation: navigation,

@@ -139,7 +139,7 @@ struct NotchIslandContent: View {
         ZStack {
             if state != .idle {
                 // Measured: the state colour at ~40% over the last ~20 pt,
-                // fading to nothing ~44 pt in.
+                // fading to nothing ~38 pt in (live capture: the dark run ends ~32 pt from the right edge).
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
                     LinearGradient(
@@ -151,7 +151,7 @@ struct NotchIslandContent: View {
                         startPoint: .leading,
                         endPoint: .trailing
                     )
-                    .frame(width: 44)
+                    .frame(width: 38)
                 }
 
                 HStack(spacing: 0) {
