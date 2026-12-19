@@ -7,7 +7,10 @@ Local.xcconfig
 build/
 DerivedData/
 releases/
-.claude/
+# Claude Code: only the shared project settings and skills are tracked
+.claude/*
+!.claude/settings.json
+!.claude/skills/
 coding-plans/
 .build/
 .swiftpm/
