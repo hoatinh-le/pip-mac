@@ -29,6 +29,15 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Short one-line label for the sidebar (live capture: every reference
+    /// sidebar label is a single word on one line; "Providers & Keys" wrapped).
+    var sidebarTitle: String {
+        switch self {
+        case .providers: return "Providers"
+        default: return title
+        }
+    }
+
     var subtitle: String {
         switch self {
         case .providers: return "Where Pip's answers come from. Your keys stay on this Mac."

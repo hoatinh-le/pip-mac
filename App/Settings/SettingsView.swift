@@ -48,6 +48,11 @@ struct SettingsView: View {
 
     private var topBar: some View {
         HStack(spacing: 6.5) {
+            // Live capture: the reference repeats its Home top-left controls
+            // here (a filled capsule button, then a bare grey glyph).
+            if let companionManager {
+                SettingsTopBarLeading(companionManager: companionManager)
+            }
             Spacer()
             Button(providerSettings.anthropicKeyState == .missing && !LocalProviderSettings.shared.useLocalProvider
                    ? "Add key" : CompanionPanelView.shortModelName(providerSettings.selectedModelDisplayName)) {
@@ -77,7 +82,7 @@ struct SettingsView: View {
                 }
                 VStack(alignment: .leading, spacing: 3.5) {
                     ForEach(group.1) { pane in
-                        HCSidebarRow(title: pane.title, tile: pane.tile(), isSelected: pane == selectedPane) {
+                        HCSidebarRow(title: pane.sidebarTitle, tile: pane.tile(), isSelected: pane == selectedPane) {
                             navigation.selectedPane = pane
                         }
                     }
@@ -297,7 +302,12 @@ struct GeneralSettingsView: View {
 
             SettingsSection("Updates") {
                 SettingsRow(title: "App updates", caption: "You're on version \(AppVersion.displayString).") {
-                    Button("Release notes") {
+                    EmptyView()
+                }
+                SettingsDivider()
+                // Live capture: the reference lists "What's new" as its own row.
+                SettingsRow(title: "What's new", caption: "Release notes for every Pip version.") {
+                    Button("Open") {
                         NSWorkspace.shared.open(URL(string: "https://github.com/hoatinh-le/pip-mac/releases")!)
                     }
                     .buttonStyle(HCLightCapsuleStyle())
@@ -889,6 +899,24 @@ struct AboutView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 10)
             }
+        }
+    }
+}
+
+/// Settings top-bar leading controls. They mirror the Home panel's top-left,
+/// and observe the manager so the cursor glyph follows the toggle.
+private struct SettingsTopBarLeading: View {
+    @ObservedObject var companionManager: CompanionManager
+
+    var body: some View {
+        HStack(spacing: 7) {
+            HCRoundIconButton(
+                systemImage: companionManager.isClickyCursorEnabled ? "cursorarrow.rays" : "cursorarrow",
+                help: companionManager.isClickyCursorEnabled ? "Hide Pip's cursor" : "Show Pip's cursor"
+            ) {
+                companionManager.setClickyCursorEnabled(!companionManager.isClickyCursorEnabled)
+            }
+            HCBareIconButton(systemImage: "power", help: "Quit Pip") { NSApp.terminate(nil) }
         }
     }
 }

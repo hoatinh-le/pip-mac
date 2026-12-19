@@ -80,6 +80,7 @@ struct HCSidebarRow: View {
                 tile
                 Text(title)
                     .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
                     .foregroundColor(isSelected || isHovered ? HC.Settings.sidebarLabelSelected : HC.Settings.sidebarLabel)
                 Spacer(minLength: 0)
             }
