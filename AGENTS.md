@@ -1,154 +1,104 @@
 # Pip - Agent Instructions
 
-<!-- This is the single source of truth for all AI coding agents. CLAUDE.md is a symlink to this file. -->
-<!-- AGENTS.md spec: https://github.com/agentsmd/agents.md — supported by Claude Code, Cursor, Copilot, Gemini CLI, and others. -->
+<!-- The single rules file for every AI coding tool (Codex, OpenCode, Cursor, Copilot, Gemini CLI...). Claude Code
+     reads it through CLAUDE.md (`@AGENTS.md`). Keep it short; detail goes in docs/architecture.md. -->
 
-## Overview
+## What Pip is
 
-Pip is an open-source, bring-your-own-key (BYOK) fork of [farzaa/clicky](https://github.com/farzaa/clicky): a macOS menu bar companion app. Lives entirely in the macOS status bar (no dock icon, no main window). Clicking the menu bar icon opens a custom floating panel with companion voice controls. Uses push-to-talk (ctrl+option) to capture voice input, transcribes it, and sends the transcript + a screenshot of the user's screen to Claude. Claude responds with text (streamed via SSE) and voice. A blue cursor overlay can fly to and point at UI elements Claude references on any connected monitor.
+An open-source, bring-your-own-key (BYOK) fork of [farzaa/clicky](https://github.com/farzaa/clicky): a macOS menu bar
+companion app (no dock icon, no main window). Push-to-talk (ctrl+option) records your voice, Pip transcribes it and
+sends the transcript plus a screenshot to the AI provider you chose, then answers in text (SSE streaming) and voice. A
+blue cursor overlay can fly to and point at the UI elements the answer mentions, on any monitor.
 
-**Pip rules:** no telemetry of any kind (`scripts/check-no-telemetry.sh` runs in CI); no proxy server — the user's own API keys live in the macOS Keychain and the app calls providers directly (M1); keys are never logged. Source code lives in `App/` (was `leanring-buddy/` upstream).
+**Before changing architecture, voice, pointing, the panel or the design system, read `docs/architecture.md`** (current
+state, architecture decisions, key-file table). UI spec: `docs/ui-spec.md`. Pointing eval: `docs/eval.md`.
 
-**Status (M1):** Pip calls `https://api.anthropic.com/v1/messages` directly (streaming) with the user's own key from the Keychain (`App/Security/KeychainStore.swift`, service `io.github.hoatinh-le.pip.apikey`), via `PipCore.AnthropicClient`. Settings window: `App/Settings/` (Providers & Keys, Voice, Debug › Simulate error, About). Speech-to-text: Apple Speech (`VoiceTranscriptionProvider = apple`). Voice output is a pluggable `SpeechEngine` layer in `App/Voice/` (M1.7): `.system` (AVSpeechSynthesizer) ships now; `.kokoro` (on-device, via FluidAudio) is declared but reports itself unavailable until part 2. `SpeechOutput` coordinates engine choice and falls back to `.system` if the selected engine is unavailable or throws, so error lines are always audible. Errors: `PipCore.PipError` → red bubble + spoken line. The AssemblyAI/OpenAI/ElevenLabs clients are unused leftovers until M2.
+## Pip rules (never break)
 
-**PipCore** (`Packages/PipCore`, pure Swift, tested on macOS + Linux with `swift test --package-path Packages/PipCore`): PointTagParser, KeyMask, KeyState, PipError, AnthropicAPI/AnthropicClient, SSEParser, PromptBuilder, SpeechEngineKind/SpeechRateMapping/VoiceRanking (Voice). Prompts are Markdown files in `Packages/PipCore/Sources/PipCore/Resources/prompts/` (see `prompts/README.md`).
+- **No telemetry** of any kind: no analytics, crash reporting or any network call that is not the user-chosen AI provider. `scripts/check-no-telemetry.sh` enforces it in CI.
+- **No proxy server.** The user's own API keys live in the macOS Keychain (`App/Security/KeychainStore.swift`); the app calls providers directly.
+- **Never read, print, log or commit API keys.** `Config/Local.xcconfig` is personal and git-ignored.
+- Screen capture (ScreenCaptureKit) lives in one file: `scripts/check-screencapturekit.sh` enforces it.
 
-**Design system (HeyClicky look, step 1):** the spec is `docs/ui-spec.md`. Pip's tokens and small components live in `App/DesignSystem+Pip.swift` (colours such as `DS.Colors.notch`, `card`, `pillWhite`, island colours; `DS.Colors.buddy` = the user's cursor colour; `PipType`, `PipRadius`, `PipLayout`; `PrimaryPillButtonStyle`, `SecondaryPillButtonStyle`, `KeycapChip`, `CloseCircleButton`, `StatusDot`, `SectionLabel`, `SpeedPills`, `ReplyCard`). The buddy colour is stored as hex under `BuddyPalette.storageKey` (PipCore `BuddyPalette`). The panel (`CompanionPanelView`) is 440 pt, black, Home/Settings tabs. `PipTests/PanelSnapshotTests` renders it to `$PIP_SNAPSHOT_DIR/ui-panel.png` for review (run with `TEST_RUNNER_PIP_SNAPSHOT_DIR=/tmp`).
+## Where things live
 
-**Voice (Settings › Voice):** `App/Voice/`: `SpeechOutput` speaks with the engine chosen in `VoiceSettings` and falls back to `SystemSpeechEngine` on any failure. `KokoroSpeechEngine` runs Kokoro-82M on-device via FluidAudio 0.18.7 (`KokoroAneManager`, legacy runtime, macOS 14+); `KokoroModelInstaller` downloads the models only when the user clicks Download, into `~/Library/Application Support/Pip/Models` (~145 MB), loads and warms them up (the first synthesis after loading is ~3 s, later ones ~0.2 s), and makes Kokoro the default unless the user picked an engine. PipCore: `SpeechEngineKind` (+ ElevenLabs "coming soon"), `SpeechEngineDefaults`, `KokoroVoiceCatalog`, `SpeechChunker` (first sentence alone), `MonotonicProgress`. `PipTests/KokoroEngineTests` is an opt-in end-to-end test with the real model (`TEST_RUNNER_PIP_KOKORO_E2E=1`).
+- `App/` the app (was `leanring-buddy/` upstream): `Voice/`, `Speech/`, `Providers/`, `Pointing/`, `Overlay/`, `Settings/`, `UI/`, `Security/`, `Screen/`
+- `Packages/PipCore/` pure Swift logic (no AppKit), tested on macOS and Linux; prompts are Markdown in `Sources/PipCore/Resources/prompts/`
+- `PipTests/`, `PipUITests/` Xcode test targets; `Tools/PointingEval/` the pointing eval CLI
+- `Config/Shared.xcconfig` build settings (ad-hoc signing by default); `scripts/` checks, signing and eval scripts
 
-## Architecture
-
-- **App Type**: Menu bar-only (`LSUIElement=true`), no dock icon or main window
-- **Framework**: SwiftUI (macOS native) with AppKit bridging for menu bar panel and cursor overlay
-- **Pattern**: MVVM with `@StateObject` / `@Published` state management
-- **AI Chat**: Claude (Sonnet 4.6 default, Opus 4.6 optional) with SSE streaming (direct BYOK calls arrive in M1.3)
-- **Speech-to-Text**: AssemblyAI real-time streaming (`u3-rt-pro` model) via websocket, with OpenAI and Apple Speech as alternatives (Apple Speech becomes the default in M1.6)
-- **Text-to-Speech**: Pluggable `SpeechEngine` layer (`App/Voice/`): `.system` (AVSpeechSynthesizer) now, `.kokoro` (on-device, via FluidAudio) in part 2. The old ElevenLabs client is an unused leftover until M2.
-- **Screen Capture**: ScreenCaptureKit (macOS 14.2+), multi-monitor support
-- **Voice Input**: Push-to-talk via `AVAudioEngine` + pluggable transcription-provider layer. System-wide keyboard shortcut via listen-only CGEvent tap.
-- **Element Pointing**: Claude embeds `[POINT:x,y:label:screenN]` tags in responses. The overlay parses these, maps coordinates to the correct monitor, and animates the blue cursor along a bezier arc to the target.
-- **Concurrency**: `@MainActor` isolation, async/await throughout
-- **Analytics**: none, by design. Never add analytics, crash reporting or any other network call that is not the user-chosen AI provider.
-
-### Key Architecture Decisions
-
-**Menu Bar Panel Pattern**: The companion panel uses `NSStatusItem` for the menu bar icon and a custom borderless `NSPanel` for the floating control panel. This gives full control over appearance (dark, rounded corners, custom shadow) and avoids the standard macOS menu/popover chrome. The panel is non-activating so it doesn't steal focus. A global event monitor auto-dismisses it on outside clicks.
-
-**Cursor Overlay**: A full-screen transparent `NSPanel` hosts the blue cursor companion. It's non-activating, joins all Spaces, and never steals focus. The cursor position, response text, waveform, and pointing animations all render in this overlay via SwiftUI through `NSHostingView`.
-
-**Global Push-To-Talk Shortcut**: Background push-to-talk uses a listen-only `CGEvent` tap instead of an AppKit global monitor so modifier-based shortcuts like `ctrl + option` are detected more reliably while the app is running in the background.
-
-**Shared URLSession for AssemblyAI**: A single long-lived `URLSession` is shared across all AssemblyAI streaming sessions (owned by the provider, not the session). Creating and invalidating a URLSession per session corrupts the OS connection pool and causes "Socket is not connected" errors after a few rapid reconnections.
-
-**Transient Cursor Mode**: When "Show Pip" is off, pressing the hotkey fades in the cursor overlay for the duration of the interaction (recording → response → TTS → optional pointing), then fades it out automatically after 1 second of inactivity.
-
-## Key Files
-
-| File | Lines | Purpose |
-|------|-------|---------|
-| `PipApp.swift` | ~89 | Menu bar app entry point. Uses `@NSApplicationDelegateAdaptor` with `CompanionAppDelegate` which creates `MenuBarPanelManager` and starts `CompanionManager`. No main window — the app lives entirely in the status bar. |
-| `CompanionManager.swift` | ~1026 | Central state machine. Owns dictation, shortcut monitoring, screen capture, Claude API, ElevenLabs TTS, overlay management and the short first-run welcome. Tracks voice state (idle/listening/processing/responding), conversation history, model selection, and cursor visibility. Coordinates the full push-to-talk → screenshot → Claude → TTS → pointing pipeline. |
-| `MenuBarPanelManager.swift` | ~243 | NSStatusItem + custom NSPanel lifecycle. Creates the menu bar icon, manages the floating companion panel (show/hide/position), installs click-outside-to-dismiss monitor. |
-| `CompanionPanelView.swift` | ~761 | SwiftUI panel content for the menu bar dropdown. Shows companion status, push-to-talk instructions, model picker (Sonnet/Opus), permissions UI, and quit button. Dark aesthetic using `DS` design system. |
-| `OverlayWindow.swift` | ~881 | Full-screen transparent overlay hosting the blue cursor, response text, waveform, and spinner. Handles cursor animation, element pointing with bezier arcs, multi-monitor coordinate mapping, and fade-out transitions. |
-| `CompanionResponseOverlay.swift` | ~217 | SwiftUI view for the response text bubble and waveform displayed next to the cursor in the overlay. |
-| `CompanionScreenCaptureUtility.swift` | ~132 | Multi-monitor screenshot capture using ScreenCaptureKit. Returns labeled image data for each connected display. |
-| `BuddyDictationManager.swift` | ~866 | Push-to-talk voice pipeline. Handles microphone capture via `AVAudioEngine`, provider-aware permission checks, keyboard/button dictation sessions, transcript finalization, shortcut parsing, contextual keyterms, and live audio-level reporting for waveform feedback. |
-| `BuddyTranscriptionProvider.swift` | ~100 | Protocol surface and provider factory for voice transcription backends. Resolves provider based on `VoiceTranscriptionProvider` in Info.plist — AssemblyAI, OpenAI, or Apple Speech. |
-| `AssemblyAIStreamingTranscriptionProvider.swift` | ~478 | Streaming transcription provider. Fetches temp tokens (endpoint removed in M0.8, see TODO), opens an AssemblyAI v3 websocket, streams PCM16 audio, tracks turn-based transcripts, and delivers finalized text on key-up. Shares a single URLSession across all sessions. |
-| `OpenAIAudioTranscriptionProvider.swift` | ~317 | Upload-based transcription provider. Buffers push-to-talk audio locally, uploads as WAV on release, returns finalized transcript. |
-| `AppleSpeechTranscriptionProvider.swift` | ~147 | Local fallback transcription provider backed by Apple's Speech framework. |
-| `BuddyAudioConversionSupport.swift` | ~108 | Audio conversion helpers. Converts live mic buffers to PCM16 mono audio and builds WAV payloads for upload-based providers. |
-| `GlobalPushToTalkShortcutMonitor.swift` | ~132 | System-wide push-to-talk monitor. Owns the listen-only `CGEvent` tap and publishes press/release transitions. |
-| `ClaudeAPI.swift` | ~291 | Claude vision API client with streaming (SSE) and non-streaming modes. TLS warmup optimization, image MIME detection, conversation history support. |
-| `OpenAIAPI.swift` | ~142 | OpenAI GPT vision API client. |
-| `ElevenLabsTTSClient.swift` | ~81 | ElevenLabs TTS client. Sends text to a TTS endpoint (placeholder until M2), plays back audio via `AVAudioPlayer`. Exposes `isPlaying` for transient cursor scheduling. |
-| `ElementLocationDetector.swift` | ~335 | Detects UI element locations in screenshots for cursor pointing. |
-| `DesignSystem.swift` | ~880 | Design system tokens — colors, corner radii, shared styles. All UI references `DS.Colors`, `DS.CornerRadius`, etc. |
-| `WindowPositionManager.swift` | ~262 | Window placement logic, Screen Recording permission flow, and accessibility permission helpers. |
-| `AppBundleConfiguration.swift` | ~28 | Runtime configuration reader for keys stored in the app bundle Info.plist. |
-| `Voice/SpeechEngine.swift` | ~25 | `@MainActor` protocol for a pluggable speech-output backend: `speak(_:) async throws` (returns once playback has started), `stop()`, `isPlaying`, plus the voice identifier and speed to use. |
-| `Voice/SystemSpeechEngine.swift` | ~110 | The `.system` `SpeechEngine`: speaks with `AVSpeechSynthesizer` using the voice/speed from `VoiceSettings`, or the best installed English voice when none is chosen. Also exposes `installedEnglishVoices()` for the Settings > Voice picker. Replaces the old `SystemSpeechTTSClient.swift`. |
-| `Voice/VoiceSettings.swift` | ~55 | `@MainActor` `ObservableObject` (`.shared`), persisted in UserDefaults: selected `SpeechEngineKind`, selected voice identifier per engine, and speech rate (0.5x-2.0x, default 1.0x). |
-| `Voice/SpeechOutput.swift` | ~50 | Coordinator used by `CompanionManager` and the Settings > Voice preview button in place of the old `SystemSpeechTTSClient`. Picks the engine selected in `VoiceSettings` and falls back to `.system` if that engine is unavailable or throws. |
-
-## Build & Run
+## Commands
 
 ```bash
-# Open in Xcode
-open Pip.xcodeproj
-
-# Select the Pip scheme, Cmd+R to build and run
-
-# Command line (ad-hoc signed):
-xcodebuild -project Pip.xcodeproj -scheme Pip -configuration Debug CODE_SIGN_IDENTITY=- build
-xcodebuild -project Pip.xcodeproj -scheme Pip -destination 'platform=macOS' CODE_SIGN_IDENTITY=- test
-
-# No-telemetry check (also runs in CI)
-scripts/check-no-telemetry.sh
-
-# Known non-blocking warnings: Swift 6 concurrency warnings,
-# deprecated onChange warning in OverlayWindow.swift. Do NOT attempt to fix these.
+swift build --package-path Packages/PipCore        # ~1 s incremental
+swift test  --package-path Packages/PipCore        # PipCore unit tests
+xcodebuild -project Pip.xcodeproj -scheme Pip -configuration Debug -destination platform=macOS build   # ~7 s incremental
+xcodebuild -project Pip.xcodeproj -scheme Pip -destination platform=macOS -only-testing:PipTests test  # app unit tests
+swift build --package-path Tools/PointingEval
+scripts/check-no-telemetry.sh && scripts/check-screencapturekit.sh
+scripts/agent-check.sh fast FILE...   # what the hooks run after an edit
+scripts/agent-check.sh full           # what the hooks run at the end of a turn
 ```
 
-**Permissions (TCC) and signing:** ad-hoc builds get a new code identity every time, so macOS may ask for Screen Recording / Accessibility again or keep a stale grant. Local builds should be signed with the stable self-signed "Pip Local Signing" certificate via the git-ignored `Local.xcconfig` (M0.5/M0.9) so permissions survive rebuilds.
+Or open `Pip.xcodeproj`, scheme Pip, Cmd+R. Known non-blocking warnings: Swift 6 concurrency warnings and the
+deprecated `onChange` in `OverlayWindow.swift`. Do NOT try to fix them. Local builds should be signed with the stable
+"Pip Local Signing" certificate (`scripts/setup-local-signing.sh`) so macOS keeps permissions across rebuilds.
 
-## Code Style & Conventions
+## Automatic checks (hooks)
 
-### Variable and Method Naming
+`scripts/agent-check.sh fast` compiles only what an edit touched: a `Packages/PipCore` file runs `swift build` on
+PipCore, an `App/` file runs an incremental `xcodebuild build` (derived data in `build/agent-dd`), plus the two
+policy scripts. `full` runs the PipCore tests and the `PipTests` unit tests. Exit 2 + errors on stderr = fix them.
 
-IMPORTANT: Follow these naming rules strictly. Clarity is the top priority.
+- **Claude Code** (`.claude/settings.json`): fast check after every Edit/Write/MultiEdit; full check at the end of a turn that changed code.
+- **OpenCode** (`.opencode/plugins/agent-check/`): fast check after edits, errors appended to the tool result.
+- **Any other tool**: run `scripts/agent-check.sh fast <changed files>` after changes and `scripts/agent-check.sh full` before saying you are done.
+- **git pre-commit** (`.githooks/pre-commit`): fast check on staged files. Turn on once per clone: `git config core.hooksPath .githooks`.
 
-- Be as clear and specific with variable and method names as possible
-- **Optimize for clarity over concision.** A developer with zero context on the codebase should immediately understand what a variable or method does just from reading its name
-- Use longer names when it improves clarity. Do NOT use single-character variable names
-- Example: use `originalQuestionLastAnsweredDate` instead of `originalAnswered`
-- When passing props or arguments to functions, keep the same names as the original variable. Do not shorten or abbreviate parameter names. If you have `currentCardData`, pass it as `currentCardData`, not `card` or `cardData`
+## Building with an agent: XcodeBuildMCP
 
-### Code Clarity
+XcodeBuildMCP (now published as `mobilebuildmcp`) gives agents real Xcode tools: list schemes, build, run tests and
+read structured errors instead of guessing from raw logs. It is registered for Claude Code (user scope) and OpenCode
+(`~/.config/opencode/opencode.json`) with its own Sentry telemetry switched off (`MOBILEBUILDMCP_SENTRY_DISABLED=true`);
+`.mobilebuildmcp/config.yaml` turns on the macOS + Swift package tools and defaults to `Pip.xcodeproj` / scheme Pip.
+Use it for builds and tests when available; the shell commands above work everywhere. Optional for humans in VS Code/Cursor: the Sweetpad
+extension (build, run and test Xcode projects from the editor).
 
-- **Clear is better than clever.** Do not write functionality in fewer lines if it makes the code harder to understand
-- Write more lines of code if additional lines improve readability and comprehension
-- Make things so clear that someone with zero context would completely understand the variable names, method names, what things do, and why they exist
-- When a variable or method name alone cannot fully explain something, add a comment explaining what is happening and why
+## Big features: write the spec first (GitHub Spec Kit)
 
-### Swift/SwiftUI Conventions
+For anything bigger than a small fix: `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks`,
+get the plan approved, then `/speckit-implement`. Specs go in `specs/<feature>/`; principles are in
+`.specify/memory/constitution.md`. OpenCode uses `/speckit.*` commands, Codex the `$speckit-*` skills.
 
-- Use SwiftUI for all UI unless a feature is only supported in AppKit (e.g., `NSPanel` for floating windows)
-- All UI state updates must be on `@MainActor`
-- Use async/await for all asynchronous operations
-- Comments should explain "why" not just "what", especially for non-obvious AppKit bridging
-- AppKit `NSPanel`/`NSWindow` bridged into SwiftUI via `NSHostingView`
-- All buttons must show a pointer cursor on hover
-- For any interactive element, explicitly think through its hover behavior (cursor, visual feedback, and whether hover should communicate clickability)
+## Code style
 
-### Do NOT
+**Naming: clarity over concision.** Someone with zero context should understand a name on its own.
+- Long, specific names; no single-character names. `originalQuestionLastAnsweredDate`, not `originalAnswered`.
+- Pass arguments under the same name as the original variable: `currentCardData`, not `card` or `cardData`.
+- Clear is better than clever: more lines are fine if they read better. Comment the *why* when a name cannot say it.
 
-- Do not add features, refactor code, or make "improvements" beyond what was asked
-- Do not add docstrings, comments, or type annotations to code you did not change
-- Do not try to fix the known non-blocking warnings (Swift 6 concurrency, deprecated onChange)
-- Do not add telemetry, analytics, crash reporters or hard-coded accounts
-- Never read, print, log or commit API keys
+**Swift/SwiftUI**
+- SwiftUI for all UI unless only AppKit can do it (e.g. `NSPanel`), bridged with `NSHostingView`.
+- All UI state updates on `@MainActor`; async/await for all asynchronous work.
+- Every button shows a pointer cursor on hover; think through hover behaviour for every interactive element.
+- MVVM with `@StateObject` / `@Published`. Design tokens come from `DS` / `App/DesignSystem+Pip.swift`, never ad-hoc colours.
 
-## Git Workflow
+## Do NOT
 
-- One step = one branch = one PR into `main`; CI must be green before merge
-- Branch naming: `feature/description`, `fix/description`, `chore/description`
-- Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`, `refactor:`), signed off with `git commit -s`
-- Do not force-push to main
+- Add features, refactor, or make "improvements" beyond what was asked.
+- Add docstrings, comments or type annotations to code you did not change.
+- Fix the known non-blocking warnings (Swift 6 concurrency, deprecated onChange).
+- Add telemetry, analytics, crash reporters, a proxy or hard-coded accounts.
+- Read, print, log or commit API keys or `Local.xcconfig`.
 
-## Self-Update Instructions
+## Git workflow
 
-<!-- AI agents: follow these instructions to keep this file accurate. -->
+- One step = one branch = one PR into `main`; CI (`.github/workflows/ci.yml`) must be green before merge.
+- Branch names: `feature/...`, `feat/...`, `fix/...`, `chore/...`, `ui/...`.
+- Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`, `refactor:`), signed off with `git commit -s`.
+- Never force-push `main`. Stage files by name.
 
-When you make changes to this project that affect the information in this file, update this file to reflect those changes. Specifically:
+## Keeping docs current
 
-1. **New files**: Add new source files to the "Key Files" table with their purpose and approximate line count
-2. **Deleted files**: Remove entries for files that no longer exist
-3. **Architecture changes**: Update the architecture section if you introduce new patterns, frameworks, or significant structural changes
-4. **Build changes**: Update build commands if the build process changes
-5. **New conventions**: If the user establishes a new coding convention during a session, add it to the appropriate conventions section
-6. **Line count drift**: If a file's line count changes significantly (>50 lines), update the approximate count in the Key Files table
-
-Do NOT update this file for minor edits, bug fixes, or changes that don't affect the documented architecture or conventions.
+When a change affects what this file or `docs/architecture.md` says (new or deleted files, architecture, build
+commands, a new convention), update them in the same PR. Not for minor edits or bug fixes.

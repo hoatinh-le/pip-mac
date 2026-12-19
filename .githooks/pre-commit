@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Runs the fast agent check on the files being committed, whatever tool made them.
+# Turn on once per clone:  git config core.hooksPath .githooks
+# Skip in an emergency:    git commit --no-verify
+# Note: it checks the files as they are on disk, not only the staged lines.
+
+repo_root="$(git rev-parse --show-toplevel)"
+staged_files=()
+while IFS= read -r staged_file; do
+  staged_files+=("$staged_file")
+done < <(git diff --cached --name-only --diff-filter=ACMR)
+
+[ ${#staged_files[@]} -eq 0 ] && exit 0
+
+if ! "$repo_root/scripts/agent-check.sh" fast "${staged_files[@]}"; then
+  echo "pre-commit: fix the problems above, or commit with --no-verify to skip." >&2
+  exit 1
+fi

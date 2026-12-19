@@ -1,0 +1,29 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/agent-check.sh --hook fast",
+            "timeout": 300,
+            "statusMessage": "Compile check"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/agent-check.sh --hook stop",
+            "timeout": 900,
+            "statusMessage": "Unit tests (PipCore + PipTests)"
+          }
+        ]
+      }
+    ]
+  }
+}
