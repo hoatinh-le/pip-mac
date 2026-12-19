@@ -7,7 +7,7 @@
 //  "io.github.hoatinh-le.pip.debug.ui" carries one command as its object:
 //    island:idle|listening|thinking|speaking|auto
 //    home:open|close
-//    settings:general|voice|providers|close
+//    settings:general|voice|providers|debug|about|close
 //    bubble            the label bubble next to the buddy
 //    reply             a sample reply card next to the cursor
 //    reply:hide
@@ -70,6 +70,8 @@ final class DebugUIHooks: NSObject {
         case ("settings", "general"): SettingsWindowController.shared.show(pane: .general)
         case ("settings", "voice"): SettingsWindowController.shared.show(pane: .voice)
         case ("settings", "providers"): SettingsWindowController.shared.show(pane: .providers)
+        case ("settings", "debug"): SettingsWindowController.shared.show(pane: .debug)
+        case ("settings", "about"): SettingsWindowController.shared.show(pane: .about)
         case ("settings", "close"): SettingsWindowController.shared.debugClose()
         case ("bubble", _): companionManager.showCursorBubble("right here!", isError: false, visibleForSeconds: 3)
         case ("reply", "hide"): replyOverlay.hideOverlay()
